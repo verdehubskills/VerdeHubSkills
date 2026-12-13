@@ -575,21 +575,116 @@ let apiOnline = false;
 // =========================================================
 // AUTENTICAÇÃO E ISOLAMENTO DE PERFIS
 // =========================================================
+// Login de demonstração: sem API, entra direto como talento ou recrutador.
+// Com API online, quem autentica é o servidor (JWT); este objeto só é usado offline.
 const CREDENCIAIS_VALIDAS = {
   talento: { senha: "talento", role: "talento" },
   recrutador: { senha: "recrutador", role: "recrutador" }
 };
 
+// Contas de demonstração do backend/mock (seed.sql). O token vem do servidor.
+const CONTAS_DEMO = {
+  talento: { email: "talento@verdehubskills.com.br", senha: "talento123" },
+  recrutador: { email: "recrutador@nexotecnologia.com.br", senha: "recrutador123" },
+  admin: { email: "admin@verdehubskills.com.br", senha: "admin123" }
+};
+
 let sessaoAtual = null;
+
+// =========================================================
+// TOKEN JWT E CHAMADAS AUTENTICADAS
+// =========================================================
+function tokenAtual() {
+  return sessaoAtual && sessaoAtual.token ? sessaoAtual.token : null;
+}
+
+/** Papel do token mapeado para as telas do front: TALENTO -> talento, RECRUTADOR -> recrutador. */
+function papelParaTela(papel) {
+  const p = (papel || "").toUpperCase();
+  if (p === "RECRUTADOR") return "recrutador";
+  if (p === "ADMIN") return "admin";
+  return "talento";
+}
+
+/** fetch com Authorization: Bearer. 401 encerra a sessão e manda para o login. */
+async function apiFetch(caminho, opcoes = {}) {
+  const headers = Object.assign({ "Content-Type": "application/json" }, opcoes.headers || {});
+  const token = tokenAtual();
+  if (token) headers.Authorization = "Bearer " + token;
+  const resp = await fetch(API + caminho, Object.assign({}, opcoes, { headers }));
+  if (resp.status === 401) {
+    mostrarToast("Sessão expirada. Entre novamente.");
+    fazerLogout();
+    throw new Error("401");
+  }
+  return resp;
+}
+
+async function entrarComConta(email, senha) {
+  const resp = await fetch(API + "/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, senha })
+  });
+  const dados = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(dados.erro || dados.message || "E-mail ou senha inválidos.");
+  return dados;
+}
+
+async function cadastrarTalentoNoServidor(nome, email, senha, municipio) {
+  const resp = await fetch(API + "/api/auth/cadastro", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    // Sem campo de papel: o servidor cria sempre TALENTO.
+    body: JSON.stringify({ nome, email, senha, municipio })
+  });
+  const dados = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar a conta.");
+  return dados;
+}
+
+/** Guarda a resposta do servidor no formato que as telas já usam. */
+function abrirSessaoComResposta(dados) {
+  sessaoAtual = {
+    usuario: dados.email,
+    usuarioId: dados.usuarioId,
+    role: papelParaTela(dados.papel),
+    papel: dados.papel,
+    token: dados.accessToken,
+    talentoId: dados.talentoId || null,
+    recrutadorId: dados.recrutadorId || null,
+    nomeExibicao: dados.nomeExibicao || dados.email,
+    trocarSenha: !!dados.trocarSenha
+  };
+  try {
+    sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
+  } catch (_) {}
+  aplicarEstadoSessaoNaUI();
+  if (sessaoAtual.trocarSenha) {
+    abrirModalTrocarSenha();
+    return;
+  }
+  if (sessaoAtual.role === "recrutador") {
+    navegar("recrutador");
+    mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
+  } else if (sessaoAtual.role === "admin") {
+    navegar("admin");
+    mostrarToast("Login como Administrador · você cria e gerencia os acessos de recrutador.");
+  } else {
+    navegar("talento");
+    mostrarToast("Login como Talento · área do recrutador bloqueada nesta sessão.");
+  }
+}
 const ROTAS_TALENTO = ["talento", "arena", "vagas-sec", "candidaturas-sec"];
 const ROTAS_RECRUTADOR = ["recrutador"];
+const ROTAS_ADMIN = ["admin"];
 
 function carregarSessaoSalva() {
   try {
     const raw = sessionStorage.getItem("vhs_sessao");
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && (parsed.role === "talento" || parsed.role === "recrutador")) {
+      if (parsed && (parsed.role === "talento" || parsed.role === "recrutador" || parsed.role === "admin")) {
         sessaoAtual = parsed;
       }
     }
@@ -612,6 +707,7 @@ function aplicarEstadoSessaoNaUI() {
   });
 
   const btnLogin = document.getElementById("btn-abrir-login");
+  const btnCadastro = document.getElementById("btn-abrir-cadastro");
   const badge = document.getElementById("user-session-badge");
   const avatar = document.getElementById("header-avatar");
   const nome = document.getElementById("header-nome");
@@ -619,20 +715,30 @@ function aplicarEstadoSessaoNaUI() {
 
   if (!role) {
     if (btnLogin) btnLogin.classList.remove("hidden");
+    if (btnCadastro) btnCadastro.classList.remove("hidden");
     if (badge) badge.classList.add("hidden");
   } else if (role === "talento") {
     const ativo = obterTalentoAtivo();
     if (btnLogin) btnLogin.classList.add("hidden");
+    if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
     if (avatar) avatar.textContent = "T";
     if (nome) nome.textContent = ativo ? ativo.codigo : "TALENTO-#087";
     if (sub) sub.textContent = `Talento · ${ativo ? ativo.municipio : "Canoas"}, ${ativo ? ativo.estado || "RS" : "RS"}`;
   } else if (role === "recrutador") {
     if (btnLogin) btnLogin.classList.add("hidden");
+    if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
     if (avatar) avatar.textContent = "R";
-    if (nome) nome.textContent = "Nexo Tecnologia";
+    if (nome) nome.textContent = (sessaoAtual && sessaoAtual.nomeExibicao) || "Nexo Tecnologia";
     if (sub) sub.textContent = "Recrutador · Acesso Isolado";
+  } else if (role === "admin") {
+    if (btnLogin) btnLogin.classList.add("hidden");
+    if (btnCadastro) btnCadastro.classList.add("hidden");
+    if (badge) badge.classList.remove("hidden");
+    if (avatar) avatar.textContent = "A";
+    if (nome) nome.textContent = "Administrador";
+    if (sub) sub.textContent = "Admin · Acessos e recrutadores";
   }
 }
 
@@ -654,42 +760,155 @@ function preencherCredencial(tipo) {
   const s = document.getElementById("login-senha");
   const tTal = document.getElementById("login-tab-talento");
   const tRec = document.getElementById("login-tab-recrutador");
+  const tAdm = document.getElementById("login-tab-admin");
 
   if (tTal) tTal.classList.toggle("ativo", tipo === "talento");
   if (tRec) tRec.classList.toggle("ativo", tipo === "recrutador");
+  if (tAdm) tAdm.classList.toggle("ativo", tipo === "admin");
+
+  // Atalhos de demonstração: usuário e senha curtos; com API o front troca pelo e-mail real.
   if (u) u.value = tipo;
   if (s) s.value = tipo;
 }
 
-function processarLogin(event) {
+async function processarLogin(event) {
   event.preventDefault();
   const usuario = (document.getElementById("login-usuario")?.value || "").trim().toLowerCase();
   const senha = (document.getElementById("login-senha")?.value || "").trim();
   const erro = document.getElementById("login-erro");
+  const botao = document.querySelector("#login-modal button[type=submit]");
+  if (botao) botao.disabled = true;
 
-  const reg = CREDENCIAIS_VALIDAS[usuario];
-  if (!reg || reg.senha !== senha) {
+  try {
+    // 1) Com API online, quem decide é o servidor (JWT). Atalhos demo viram as contas reais.
+    if (apiOnline) {
+      const atalho = CONTAS_DEMO[usuario];
+      const email = atalho ? atalho.email : usuario;
+      const senhaFinal = atalho && senha === usuario ? atalho.senha : senha;
+      let dados;
+      try {
+        dados = await entrarComConta(email, senhaFinal);
+      } catch (e) {
+        if (erro) {
+          erro.textContent = e.message || "E-mail ou senha inválidos.";
+          erro.classList.remove("hidden");
+        }
+        return;
+      }
+      fecharModalLogin();
+      abrirSessaoComResposta(dados);
+      return;
+    }
+
+    // 2) Modo demonstração (sem API): login local, só para apresentar o front.
+    const reg = CREDENCIAIS_VALIDAS[usuario];
+    if (!reg || reg.senha !== senha) {
+      if (erro) {
+        erro.textContent = "Usuário ou senha inválidos. Use talento/talento ou recrutador/recrutador.";
+        erro.classList.remove("hidden");
+      }
+      return;
+    }
+    sessaoAtual = { usuario, role: reg.role };
+    try {
+      sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
+    } catch (_) {}
+    fecharModalLogin();
+    aplicarEstadoSessaoNaUI();
+    if (reg.role === "talento") {
+      navegar("talento");
+      mostrarToast("Login como Talento · área do recrutador bloqueada nesta sessão.");
+    } else {
+      navegar("recrutador");
+      mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
+    }
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------
+// CADASTRO DE TALENTO (público; o servidor cria sempre TALENTO)
+// ---------------------------------------------------------
+function abrirModalCadastro() {
+  fecharModalLogin();
+  const modal = document.getElementById("cadastro-modal");
+  const erro = document.getElementById("cadastro-erro");
+  if (erro) erro.classList.add("hidden");
+  if (modal) modal.classList.remove("hidden");
+}
+
+function fecharModalCadastro() {
+  const modal = document.getElementById("cadastro-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function processarCadastro(event) {
+  event.preventDefault();
+  const nome = (document.getElementById("cadastro-nome")?.value || "").trim();
+  const email = (document.getElementById("cadastro-email")?.value || "").trim().toLowerCase();
+  const senha = (document.getElementById("cadastro-senha")?.value || "").trim();
+  const municipio = (document.getElementById("cadastro-municipio")?.value || "").trim();
+  const erro = document.getElementById("cadastro-erro");
+
+  const mostrarErro = (msg) => {
     if (erro) {
-      erro.textContent = "Usuário ou senha inválidos. Use talento/talento ou recrutador/recrutador.";
+      erro.textContent = msg;
       erro.classList.remove("hidden");
     }
-    return;
+  };
+
+  if (!nome || !email || !municipio) return mostrarErro("Preencha nome, e-mail e cidade.");
+  if (senha.length < 8) return mostrarErro("A senha precisa ter pelo menos 8 caracteres.");
+  if (!apiOnline) {
+    return mostrarErro("Cadastro precisa da API online. Rode testar.bat ou o back Java e tente de novo.");
   }
 
-  sessaoAtual = { usuario, role: reg.role };
   try {
-    sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
-  } catch (_) {}
+    const dados = await cadastrarTalentoNoServidor(nome, email, senha, municipio);
+    fecharModalCadastro();
+    abrirSessaoComResposta(dados);
+    mostrarToast("Conta de talento criada. Você já pode acessar trilhas, desafios e vagas.");
+  } catch (e) {
+    mostrarErro(e.message || "Não foi possível criar a conta.");
+  }
+}
 
-  fecharModalLogin();
-  aplicarEstadoSessaoNaUI();
+// ---------------------------------------------------------
+// TROCA DE SENHA (obrigatória no primeiro acesso do recrutador)
+// ---------------------------------------------------------
+function abrirModalTrocarSenha() {
+  const modal = document.getElementById("senha-modal");
+  const erro = document.getElementById("senha-erro");
+  if (erro) erro.classList.add("hidden");
+  if (modal) modal.classList.remove("hidden");
+}
 
-  if (reg.role === "talento") {
-    navegar("talento");
-    mostrarToast("Login como Talento · área do recrutador bloqueada nesta sessão.");
-  } else {
-    navegar("recrutador");
-    mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
+async function processarTrocaSenha(event) {
+  event.preventDefault();
+  const atual = (document.getElementById("senha-atual")?.value || "").trim();
+  const nova = (document.getElementById("senha-nova")?.value || "").trim();
+  const erro = document.getElementById("senha-erro");
+  const mostrarErro = (msg) => {
+    if (erro) {
+      erro.textContent = msg;
+      erro.classList.remove("hidden");
+    }
+  };
+  if (nova.length < 8) return mostrarErro("A nova senha precisa ter pelo menos 8 caracteres.");
+  try {
+    const resp = await apiFetch("/api/auth/trocar-senha", {
+      method: "POST",
+      body: JSON.stringify({ senhaAtual: atual, novaSenha: nova })
+    });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) return mostrarErro(dados.erro || dados.message || "Não foi possível trocar a senha.");
+    const modal = document.getElementById("senha-modal");
+    if (modal) modal.classList.add("hidden");
+    abrirSessaoComResposta(dados);
+    mostrarToast("Senha alterada. Bem-vindo(a) à VerdeHubSkills.");
+  } catch (e) {
+    mostrarErro("Sessão expirada. Entre novamente.");
   }
 }
 
@@ -787,12 +1006,15 @@ async function inicializar() {
     const health = await fetch(API + "/actuator/health");
     if (health.ok) {
       apiOnline = true;
-      const [desafios, vagas] = await Promise.all([
-        fetch(API + "/api/desafios").then((r) => r.json()),
-        fetch(API + "/api/vagas").then((r) => r.json())
-      ]);
-      DATA.desafios = mesclarPorId(DATA.desafios, desafios);
-      DATA.vagas = mesclarPorId(DATA.vagas, vagas);
+      // A API exige login: só busca os dados se a sessão salva tiver token.
+      if (tokenAtual()) {
+        const [desafios, vagas] = await Promise.all([
+          apiFetch("/api/desafios").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          apiFetch("/api/vagas").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        ]);
+        if (Array.isArray(desafios)) DATA.desafios = mesclarPorId(DATA.desafios, desafios);
+        if (Array.isArray(vagas)) DATA.vagas = mesclarPorId(DATA.vagas, vagas);
+      }
     }
   } catch (_) {
     apiOnline = false;
@@ -1203,7 +1425,7 @@ async function validarComIA() {
   let analise = analisarEntregaIA(d, resumo, url);
   if (apiOnline) {
     try {
-      const resp = await fetch(API + "/api/validacao-ia", {
+      const resp = await apiFetch("/api/validacao-ia", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ desafioId: d.id, resumo, urlEntrega: url })
@@ -1235,10 +1457,15 @@ async function enviarDrawer() {
 
   if (apiOnline) {
     try {
-      await fetch(API + "/api/submissoes", {
+      await apiFetch("/api/submissoes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ talentoId: 2, desafioId: d.id, urlEntrega: url })
+        // O talento do seed é o do token; o servidor recusa entrega em nome de outro perfil.
+        body: JSON.stringify({
+          talentoId: (sessaoAtual && sessaoAtual.talentoId) || 2,
+          desafioId: d.id,
+          urlEntrega: url
+        })
       });
     } catch (_) {}
   }
@@ -1469,7 +1696,7 @@ async function solicitarEntrevista(codigo) {
 
   if (apiOnline) {
     try {
-      const resp = await fetch(API + "/api/recrutamento/solicitar-entrevista", {
+      const resp = await apiFetch("/api/recrutamento/solicitar-entrevista", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ vagaId: vagaRankingId, talentoCodigo: codigo })
@@ -1657,6 +1884,92 @@ function publicarVaga() {
   trocarAbaRecrutador("triagem");
 }
 
+// =========================================================
+// PAINEL DO ADMINISTRADOR (criar login de recrutador, ativar/desativar)
+// =========================================================
+let ultimaSenhaTemporaria = "";
+
+async function carregarUsuariosAdmin() {
+  const corpo = document.getElementById("admin-usuarios");
+  if (!corpo) return;
+  if (!apiOnline) {
+    corpo.innerHTML = '<tr><td colspan="5" class="muted-sm">O painel do admin precisa da API online (rode testar.bat ou o back Java).</td></tr>';
+    return;
+  }
+  try {
+    const resp = await apiFetch("/api/admin/usuarios");
+    if (!resp.ok) throw new Error("falha");
+    const lista = await resp.json();
+    corpo.innerHTML = lista.map((u) => {
+      const acao = u.papel === "ADMIN" && u.id === (sessaoAtual && sessaoAtual.usuarioId)
+        ? '<span class="muted-sm">sua conta</span>'
+        : `<button class="btn-outline-sm" onclick="alternarAtivoUsuario(${u.id}, ${u.ativo ? "false" : "true"})">${u.ativo ? "Desativar" : "Ativar"}</button>`;
+      return `<tr>
+        <td><strong>${escaparHtml(u.nomeExibicao || u.email)}</strong><br><span class="muted-sm">${escaparHtml(u.email)}</span></td>
+        <td>${escaparHtml(u.papel)}${u.empresa ? '<br><span class="muted-sm">' + escaparHtml(u.empresa) + "</span>" : ""}</td>
+        <td>${u.ativo ? '<span class="pill-green-soft">ativo</span>' : '<span class="muted-sm">inativo</span>'}</td>
+        <td>${u.trocarSenha ? "senha temporária" : "—"}</td>
+        <td>${acao}</td>
+      </tr>`;
+    }).join("");
+  } catch (e) {
+    corpo.innerHTML = '<tr><td colspan="5" class="muted-sm">Não foi possível carregar os usuários.</td></tr>';
+  }
+}
+
+function escaparHtml(texto) {
+  return String(texto == null ? "" : texto).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function criarRecrutadorAdmin(event) {
+  event.preventDefault();
+  const empresa = (document.getElementById("admin-empresa")?.value || "").trim();
+  const responsavel = (document.getElementById("admin-responsavel")?.value || "").trim();
+  const email = (document.getElementById("admin-email")?.value || "").trim().toLowerCase();
+  const saida = document.getElementById("admin-resultado");
+  if (!empresa || !responsavel || !email) {
+    if (saida) saida.innerHTML = '<span style="color:#f87171">Preencha empresa, responsável e e-mail.</span>';
+    return;
+  }
+  try {
+    const resp = await apiFetch("/api/admin/recrutadores", {
+      method: "POST",
+      body: JSON.stringify({ nomeEmpresa: empresa, responsavel, email })
+    });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar o recrutador.");
+    ultimaSenhaTemporaria = dados.senhaTemporaria;
+    if (saida) {
+      saida.innerHTML = `<div class="drawer-box" style="padding:12px">
+        <strong>Recrutador criado.</strong><br>
+        E-mail: <code>${escaparHtml(dados.email)}</code><br>
+        Senha temporária: <code>${escaparHtml(dados.senhaTemporaria)}</code><br>
+        <span class="muted-sm">Entregue por canal privado. No primeiro acesso ele será obrigado a trocar a senha.</span>
+      </div>`;
+    }
+    document.getElementById("admin-form-recrutador")?.reset();
+    carregarUsuariosAdmin();
+  } catch (e) {
+    if (saida) saida.innerHTML = `<span style="color:#f87171">${escaparHtml(e.message)}</span>`;
+  }
+}
+
+async function alternarAtivoUsuario(usuarioId, ativo) {
+  try {
+    const resp = await apiFetch(`/api/admin/usuarios/${usuarioId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ ativo })
+    });
+    if (!resp.ok) {
+      const dados = await resp.json().catch(() => ({}));
+      mostrarToast(dados.erro || "Não foi possível alterar a conta.");
+      return;
+    }
+    mostrarToast(ativo ? "Conta ativada." : "Conta desativada. Ela não consegue mais entrar.");
+    carregarUsuariosAdmin();
+  } catch (_) {}
+}
+
 function navegar(secaoId) {
   if (ROTAS_TALENTO.includes(secaoId)) {
     if (!sessaoAtual) {
@@ -1677,9 +1990,22 @@ function navegar(secaoId) {
       return;
     }
     if (sessaoAtual.role !== "recrutador") {
-      mostrarToast("Acesso negado: você está logado como Talento. Saia da sessão para entrar como Recrutador.");
+      mostrarToast("Acesso negado: esta área é do recrutador. Saia da sessão para entrar com um login de recrutador.");
       return;
     }
+  }
+
+  if (ROTAS_ADMIN.includes(secaoId)) {
+    if (!sessaoAtual) {
+      abrirModalLogin("admin");
+      mostrarToast("Entre com a conta de administrador para gerenciar acessos.");
+      return;
+    }
+    if (sessaoAtual.role !== "admin") {
+      mostrarToast("Acesso negado: só o administrador da plataforma gerencia acessos.");
+      return;
+    }
+    carregarUsuariosAdmin();
   }
 
   document.querySelectorAll(".view-section").forEach((sec) => sec.classList.add("hidden"));
@@ -1850,7 +2176,7 @@ async function explicarMatchIA() {
   let fonte = "critérios";
   if (apiOnline) {
     try {
-      const resp = await fetch(API + "/api/explicar-match", {
+      const resp = await apiFetch("/api/explicar-match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1895,7 +2221,7 @@ async function entrevistaSimuladaIA() {
   let fonte = "critérios";
   if (apiOnline) {
     try {
-      const resp = await fetch(API + "/api/entrevista-simulada", {
+      const resp = await apiFetch("/api/entrevista-simulada", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ vaga: vaga.titulo })

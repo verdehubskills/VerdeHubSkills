@@ -461,6 +461,24 @@ INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, profi
 INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, proficiencia) VALUES (1296, 'Comunicação', 'Operações Sustentáveis', 56) ON CONFLICT DO NOTHING;
 INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, proficiencia) VALUES (1297, 'Automação', 'Economia Verde', 57) ON CONFLICT DO NOTHING;
 INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, proficiencia) VALUES (1297, 'Resolução de Problemas', 'Operações Sustentáveis', 73) ON CONFLICT DO NOTHING;
+-- =========================================================
+-- Contas de demonstração (ADR 0004). Hashes BCrypt (custo 10).
+--   admin@verdehubskills.com.br      / admin123      -> ADMIN
+--   talento@verdehubskills.com.br    / talento123    -> TALENTO (#087)
+--   recrutador@nexotecnologia.com.br / recrutador123 -> RECRUTADOR (Nexo, id 1)
+-- São contas de demonstração, não senhas reais. Troque no deploy.
+-- =========================================================
+INSERT INTO usuarios (email, senha_hash, papel, ativo, pendente, trocar_senha, talento_id)
+SELECT 'talento@verdehubskills.com.br', '$2a$10$UsUtMGkNYvOWKj7KjNQIUecMtIafXTVS1TZ4Ctuff.LVgOfWOIbl.', 'TALENTO', TRUE, FALSE, FALSE, 2
+WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE email = 'talento@verdehubskills.com.br');
+INSERT INTO usuarios (email, senha_hash, papel, ativo, pendente, trocar_senha, recrutador_id)
+SELECT 'recrutador@nexotecnologia.com.br', '$2a$10$75TRmIPxEQtLvX0MYL7vC.5QRWE851FBVczXF4DiWU235uqXEzoPy', 'RECRUTADOR', TRUE, FALSE, FALSE, 1
+WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE email = 'recrutador@nexotecnologia.com.br');
+INSERT INTO usuarios (email, senha_hash, papel, ativo, pendente, trocar_senha)
+SELECT 'admin@verdehubskills.com.br', '$2a$10$ljIEnZcaZsEKERSw.A150uOxtnjUXWC7x859ECbeAdz5w2qZR.HhG', 'ADMIN', TRUE, FALSE, FALSE
+WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE email = 'admin@verdehubskills.com.br');
+
+SELECT setval(pg_get_serial_sequence('usuarios', 'id'), (SELECT MAX(id) FROM usuarios));
 SELECT setval(pg_get_serial_sequence('recrutadores', 'id'), (SELECT MAX(id) FROM recrutadores));
 SELECT setval(pg_get_serial_sequence('trilhas', 'id'), (SELECT MAX(id) FROM trilhas));
 SELECT setval(pg_get_serial_sequence('desafios', 'id'), (SELECT MAX(id) FROM desafios));

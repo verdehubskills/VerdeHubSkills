@@ -12,6 +12,14 @@ Canoas e Esteio (RS) são apenas piloto e origem dos dados de demonstração. N�
 - `server/mock_api.py` — API de demonstração em Python, mesmos endpoints do contrato.
 - `docs/` — regras de negócio, contrato de API, dados, design system, tarefas e ADRs.
 
+## Autenticação e papéis (ADR 0004, `docs/adr/0004-identidade-e-papeis.md`)
+- Papéis: `TALENTO` (cadastro público, entra na hora), `RECRUTADOR` (só o admin cria, com senha temporária e troca obrigatória), `ADMIN` (bootstrap).
+- O cadastro público (`POST /api/auth/cadastro`) NUNCA aceita papel escolhido pelo cliente: o servidor grava `TALENTO`.
+- O papel vem sempre do token JWT assinado, nunca de um campo do corpo da requisição.
+- Ranking e candidatos: só o recrutador dono da vaga (ou o admin) — 403 para os demais.
+- Senha só como hash BCrypt; `JWT_SECRET` (32+ caracteres) é obrigatório e vive em variável de ambiente, nunca no repositório.
+- Ao mudar o front, copie para `backend/src/main/resources/static/`. Roteiro de teste em `TESTAR-AUTH.md`.
+
 ## Regras que nenhum agente pode quebrar
 1. Skill Match (RN-05) é a média das proficiências validadas. Aderência à vaga é um número separado, que considera competências exigidas, trilhas relacionadas concluídas e cidade/modalidade.
 2. Triagem às cegas: ranking mostra código, cidade, XP, trilhas concluídas e match. Nunca nome, foto, gênero ou CEP. Nome só após o recrutador solicitar entrevista.

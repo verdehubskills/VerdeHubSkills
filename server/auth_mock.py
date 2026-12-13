@@ -1,0 +1,216 @@
+# -*- coding: utf-8 -*-
+"""Identidade e acesso do mock: mesmas regras do AuthService Java (ADR 0004).
+
+- Cadastro público cria SEMPRE talento; papel mandado pelo cliente é ignorado.
+- Recrutador só nasce pelo admin, com senha temporária e troca obrigatória.
+- Conta inativa não autentica.
+- Token é assinado com HMAC-SHA256 (mesmo formato HS256 do backend Java), para o
+  front exercitar o mesmo fluxo: login -> Authorization: Bearer <token> -> 401/403.
+
+Só demonstração: as contas vivem em memória e o segredo é local.
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+
+SEGREDO = (os.environ.get("JWT_SECRET") or "verdehubskills-demo-segredo-local-nao-usar-em-producao").encode("utf-8")
+EXPIRACAO_MINUTOS = int(os.environ.get("JWT_EXPIRACAO_MINUTOS", "120"))
+PAPEL_TALENTO = "TALENTO"
+PAPEL_RECRUTADOR = "RECRUTADOR"
+PAPEL_ADMIN = "ADMIN"
+
+# Hashes BCrypt das contas de demonstração (senhas abaixo). Só para o mock.
+USUARIOS = [
+    {"id": 1, "email": "admin@verdehubskills.com.br", "senha_hash": "$2b$10$E0w06bqWMe97XXCo7qEY8ugWFdpndnJH9wDnWRJRkbmFPZp5P3Une",
+     "papel": PAPEL_ADMIN, "ativo": True, "pendente": False, "trocar_senha": False,
+     "talento_id": None, "recrutador_id": None, "nome_exibicao": "Administrador"},
+    {"id": 2, "email": "talento@verdehubskills.com.br", "senha_hash": "$2b$10$3fh3LTfubmRUXpdjkeiXKeJUtq2MrcZ.ChgbIdbZlbKU5y7CWdjaC",
+     "papel": PAPEL_TALENTO, "ativo": True, "pendente": False, "trocar_senha": False,
+     "talento_id": 2, "recrutador_id": None, "nome_exibicao": "TALENTO-#087"},
+    {"id": 3, "email": "recrutador@nexotecnologia.com.br", "senha_hash": "$2b$10$N9jJdgVAl.woyeUdxn0ozeJFUaLJ45PVUTYnh2bRVnOR2sdXlwGCO",
+     "papel": PAPEL_RECRUTADOR, "ativo": True, "pendente": False, "trocar_senha": False,
+     "talento_id": None, "recrutador_id": 1, "nome_exibicao": "Nexo Tecnologia & Sustentabilidade"},
+    {"id": 4, "email": "demo@verdehubskills.com.br", "senha_hash": "$2b$10$/jUl5NgCHmjPup14YqDHB.riqFbtjxLXCVP82n36bdHe48on5TYb.",
+     "papel": PAPEL_ADMIN, "ativo": True, "pendente": False, "trocar_senha": False,
+     "talento_id": None, "recrutador_id": None, "nome_exibicao": "Administrador (demo)"},
+]
+PROXIMO_ID = [10]
+
+
+def _b64(dados):
+    return base64.urlsafe_b64encode(dados).rstrip(b"=").decode("ascii")
+
+
+def _de_b64(texto):
+    return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4))
+
+
+def gerar_token(usuario):
+    agora = int(time.time())
+    header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    payload = _b64(json.dumps({
+        "sub": str(usuario["id"]), "email": usuario["email"], "papel": usuario["papel"],
+        "talentoId": usuario["talento_id"], "recrutadorId": usuario["recrutador_id"],
+        "trocarSenha": usuario["trocar_senha"], "iat": agora,
+        "exp": agora + EXPIRACAO_MINUTOS * 60,
+    }, separators=(",", ":")).encode())
+    assinatura = _b64(hmac.new(SEGREDO, f"{header}.{payload}".encode(), hashlib.sha256).digest())
+    return f"{header}.{payload}.{assinatura}"
+
+
+def ler_token(token):
+    """Devolve o payload se a assinatura e a validade conferem; senão None."""
+    try:
+        header, payload, assinatura = token.split(".")
+        esperado = _b64(hmac.new(SEGREDO, f"{header}.{payload}".encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(assinatura, esperado):
+            return None
+        dados = json.loads(_de_b64(payload))
+        if int(dados.get("exp", 0)) < int(time.time()):
+            return None
+        return dados
+    except Exception:
+        return None
+
+
+def usuario_por_email(email):
+    email = (email or "").strip().lower()
+    return next((u for u in USUARIOS if u["email"] == email), None)
+
+
+def usuario_por_id(uid):
+    return next((u for u in USUARIOS if u["id"] == uid), None)
+
+
+def quem_e(token):
+    """Identidade a partir do header Authorization, no formato do UsuarioAutenticado do Java."""
+    dados = ler_token(token or "")
+    if not dados:
+        return None
+    usuario = usuario_por_id(int(dados["sub"]))
+    if not usuario or not usuario["ativo"]:
+        return None
+    return {
+        "usuarioId": usuario["id"], "email": usuario["email"], "papel": usuario["papel"],
+        "talentoId": usuario["talento_id"], "recrutadorId": usuario["recrutador_id"],
+        "trocarSenha": usuario["trocar_senha"],
+    }
+
+
+def resposta_login(usuario):
+    return {
+        "accessToken": gerar_token(usuario),
+        "tokenType": "Bearer",
+        "expiraEmMinutos": EXPIRACAO_MINUTOS,
+        "usuarioId": usuario["id"],
+        "email": usuario["email"],
+        "papel": usuario["papel"],
+        "talentoId": usuario["talento_id"],
+        "recrutadorId": usuario["recrutador_id"],
+        "nomeExibicao": usuario["nome_exibicao"],
+        "trocarSenha": usuario["trocar_senha"],
+    }
+
+
+def cadastrar_talento(body, proximo_codigo):
+    """Cadastro público: sempre TALENTO. Campo papel/role do cliente é ignorado."""
+    email = (body.get("email") or "").strip().lower()
+    if usuario_por_email(email):
+        return None, (409, {"erro": "Este e-mail já está cadastrado. Faça login."})
+    senha = body.get("senha") or ""
+    if len(senha) < 8:
+        return None, (400, {"erro": "A senha precisa ter pelo menos 8 caracteres."})
+    PROXIMO_ID[0] += 1
+    talento_id = proximo_codigo[0]
+    proximo_codigo[0] += 1
+    usuario = {
+        "id": PROXIMO_ID[0], "email": email, "senha_hash": bcrypt_hash(senha),
+        "papel": PAPEL_TALENTO, "ativo": True, "pendente": False, "trocar_senha": False,
+        "talento_id": talento_id, "recrutador_id": None,
+        "nome_exibicao": f"TALENTO-#{talento_id:03d}",
+    }
+    USUARIOS.append(usuario)
+    return usuario, None
+
+
+def criar_recrutador(body):
+    email = (body.get("email") or "").strip().lower()
+    if usuario_por_email(email):
+        return None, (409, {"erro": "Este e-mail já está cadastrado."})
+    PROXIMO_ID[0] += 1
+    senha_temporaria = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789") for _ in range(12))
+    recrutador_id = 900 + PROXIMO_ID[0]
+    usuario = {
+        "id": PROXIMO_ID[0], "email": email, "senha_hash": bcrypt_hash(senha_temporaria),
+        "papel": PAPEL_RECRUTADOR, "ativo": True, "pendente": False, "trocar_senha": True,
+        "talento_id": None, "recrutador_id": recrutador_id,
+        "nome_exibicao": (body.get("nomeEmpresa") or "Recrutador"),
+    }
+    USUARIOS.append(usuario)
+    return (usuario, senha_temporaria, recrutador_id), None
+
+
+def listar_usuarios():
+    return [{
+        "id": u["id"], "email": u["email"], "papel": u["papel"], "ativo": u["ativo"],
+        "pendente": u["pendente"], "trocarSenha": u["trocar_senha"],
+        "nomeExibicao": u["nome_exibicao"], "talentoId": u["talento_id"],
+        "recrutadorId": u["recrutador_id"], "empresa": None,
+    } for u in USUARIOS]
+
+
+def definir_ativo(usuario_id, ativo, quem):
+    usuario = usuario_por_id(usuario_id)
+    if not usuario:
+        return None, (404, {"erro": "Usuário não encontrado."})
+    if usuario["id"] == quem["usuarioId"] and not ativo:
+        return None, (400, {"erro": "Você não pode desativar a própria conta."})
+    usuario["ativo"] = bool(ativo)
+    return [u for u in listar_usuarios() if u["id"] == usuario_id][0], None
+
+
+# ---------------------------------------------------------------- BCrypt
+# bcryptjs não está disponível no Python; usamos um PBKDF2 para o mock e comparamos
+# também com hashes BCrypt conhecidos quando a senha for uma das contas de demonstração.
+_SENHAS_CONHECIDAS = {
+    "admin123": "$2b$10$E0w06bqWMe97XXCo7qEY8ugWFdpndnJH9wDnWRJRkbmFPZp5P3Une",
+    "talento123": "$2b$10$3fh3LTfubmRUXpdjkeiXKeJUtq2MrcZ.ChgbIdbZlbKU5y7CWdjaC",
+    "recrutador123": "$2b$10$N9jJdgVAl.woyeUdxn0ozeJFUaLJ45PVUTYnh2bRVnOR2sdXlwGCO",
+    "demo1234": "$2b$10$/jUl5NgCHmjPup14YqDHB.riqFbtjxLXCVP82n36bdHe48on5TYb.",
+}
+
+
+def bcrypt_hash(senha):
+    """Hash de demonstração do mock (PBKDF2), só para contas criadas em memória."""
+    sal = secrets.token_hex(8)
+    derivada = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), sal.encode("utf-8"), 120_000)
+    return "mock$" + sal + "$" + derivada.hex()
+
+
+def senha_confere(senha, hash_guardado):
+    if hash_guardado.startswith("mock$"):
+        _, sal, esperado = hash_guardado.split("$", 2)
+        derivada = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), sal.encode("utf-8"), 120_000).hex()
+        return hmac.compare_digest(derivada, esperado)
+    # contas de demonstração: compara com o hash BCrypt conhecido da senha
+    return _SENHAS_CONHECIDAS.get(senha) == hash_guardado
+
+
+def pode_ver_vaga(quem, vaga):
+    """Dono da vaga: recrutador da própria empresa; admin vê todas.
+
+    O seed traz o nome da empresa na vaga, então a comparação é por empresa.
+    """
+    if not quem:
+        return False
+    if quem["papel"] == PAPEL_ADMIN:
+        return True
+    if quem["papel"] != PAPEL_RECRUTADOR:
+        return False
+    usuario = usuario_por_id(quem["usuarioId"])
+    empresa = (usuario or {}).get("nome_exibicao") or ""
+    return empresa == (vaga.get("empresa") or "")

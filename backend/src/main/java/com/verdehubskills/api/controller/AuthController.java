@@ -1,0 +1,52 @@
+package com.verdehubskills.api.controller;
+
+import com.verdehubskills.api.dto.*;
+import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
+import com.verdehubskills.api.service.AuthService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponseDTO> login(@Valid @RequestBody LoginRequestDTO req) {
+        return ResponseEntity.ok(authService.login(req));
+    }
+
+    /** Cadastro público: sempre TALENTO. Papel privilegiado só o admin concede. */
+    @PostMapping("/cadastro")
+    public ResponseEntity<LoginResponseDTO> cadastrar(@Valid @RequestBody CadastroTalentoRequestDTO req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.cadastrarTalento(req));
+    }
+
+    @PostMapping("/trocar-senha")
+    public ResponseEntity<LoginResponseDTO> trocarSenha(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                        @Valid @RequestBody TrocarSenhaRequestDTO req) {
+        return ResponseEntity.ok(authService.trocarSenha(quem, req));
+    }
+
+    @GetMapping("/eu")
+    public ResponseEntity<Map<String, Object>> eu(@AuthenticationPrincipal UsuarioAutenticado quem) {
+        return ResponseEntity.ok(Map.of(
+                "usuarioId", quem.usuarioId(),
+                "email", quem.email(),
+                "papel", quem.papel(),
+                "talentoId", quem.talentoId() == null ? 0 : quem.talentoId(),
+                "recrutadorId", quem.recrutadorId() == null ? 0 : quem.recrutadorId(),
+                "trocarSenha", quem.trocarSenha()
+        ));
+    }
+}

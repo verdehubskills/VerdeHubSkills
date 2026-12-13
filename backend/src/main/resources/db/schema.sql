@@ -77,3 +77,24 @@ CREATE TABLE IF NOT EXISTS solicitacoes_entrevista (
     status VARCHAR(30) DEFAULT 'AGENDADA',
     data_solicitacao TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- =========================================================
+-- Identidade e acesso (ADR 0004): uma credencial por usuário.
+-- TALENTO nasce de cadastro público; RECRUTADOR só por convite do admin;
+-- ADMIN só por bootstrap/script. Senha nunca em texto: só hash BCrypt.
+-- =========================================================
+CREATE TABLE IF NOT EXISTS usuarios (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    senha_hash VARCHAR(100) NOT NULL,
+    papel VARCHAR(20) NOT NULL,
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    pendente BOOLEAN NOT NULL DEFAULT FALSE,
+    trocar_senha BOOLEAN NOT NULL DEFAULT FALSE,
+    talento_id INTEGER REFERENCES talentos(id) ON DELETE CASCADE,
+    recrutador_id INTEGER REFERENCES recrutadores(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_usuarios_recrutador ON usuarios (recrutador_id);

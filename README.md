@@ -26,6 +26,19 @@ Fluxo para testar: Início → Arena de Desafios (enviar uma entrega) → Vagas 
 
 Ver o passo a passo completo em `TESTAR.md`.
 
+## Autenticação e papéis
+
+Login real com JWT e três papéis (ADR 0004, em `docs/adr/0004-identidade-e-papeis.md`):
+
+- **Talento** — cadastro público pelo site, entra na hora. Vê trilhas, desafios, vagas e as próprias entregas.
+- **Recrutador** — não existe cadastro público: o admin cria o login da empresa com senha temporária e o recrutador troca no primeiro acesso. Vê só as vagas da própria empresa.
+- **Admin** — cria, ativa e desativa contas.
+
+O papel nunca vem do cliente: o cadastro público grava sempre `TALENTO` e as rotas leem o papel do token assinado.
+Contas de demonstração e roteiro de teste em `TESTAR-AUTH.md`.
+
+Back Java exige a variável `JWT_SECRET` (32+ caracteres) para subir.
+
 ## Estrutura
 
 - `frontend/` — front completo: `index.html`, `app.js`, `styles.css` (visual Cyber-Eco glass, temas escuro e claro)

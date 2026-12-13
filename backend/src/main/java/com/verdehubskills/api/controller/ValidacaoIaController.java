@@ -2,15 +2,15 @@ package com.verdehubskills.api.controller;
 
 import com.verdehubskills.api.service.ValidacaoIaService;
 import java.util.Map;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
-@CrossOrigin(origins = "*")
 @RequestMapping("/api/validacao-ia")
+@PreAuthorize("hasAnyRole('TALENTO','ADMIN')")
 public class ValidacaoIaController {
 
     private final ValidacaoIaService service;

@@ -18,6 +18,7 @@ import unicodedata
 import os
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import auth_mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = json.loads((ROOT / "data" / "seed.json").read_text(encoding="utf-8"))
@@ -25,6 +26,8 @@ TALENTOS = DATA["talentos"]
 DESAFIOS = DATA["desafios"]
 VAGAS = DATA["vagas"]
 ENTREVISTAS = list(DATA.get("entrevistas", []))
+# Próximo código anônimo para talento que se cadastra pelo site (nunca o nome).
+PROXIMO_CODIGO = [max((t["id"] for t in TALENTOS), default=0) + 1]
 
 
 def calcular_match(talento):
@@ -171,6 +174,24 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def _token(self):
+        header = self.headers.get("Authorization", "")
+        return header[7:].strip() if header.startswith("Bearer ") else None
+
+    def _quem(self):
+        return auth_mock.quem_e(self._token())
+
+    def _exigir(self, papeis=None):
+        """Devolve a identidade ou já responde 401/403 e retorna None."""
+        quem = self._quem()
+        if not quem:
+            self._send_json({"erro": "Autenticação necessária. Faça login para continuar."}, 401)
+            return None
+        if papeis and quem["papel"] not in papeis:
+            self._send_json({"erro": "Seu perfil não tem permissão para esta ação."}, 403)
+            return None
+        return quem
+
     def _send_json(self, payload, status=200):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -184,9 +205,26 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.end_headers()
+
+    def do_PATCH(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path.startswith("/api/admin/usuarios/"):
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                uid = int(self.path.rsplit("/", 1)[-1])
+            except ValueError:
+                return self._send_json({"erro": "ID inválido"}, 400)
+            usuario, erro = auth_mock.definir_ativo(uid, body.get("ativo", False), quem)
+            if erro:
+                return self._send_json(erro[1], erro[0])
+            return self._send_json(usuario)
+        return self._send_json({"erro": "Endpoint não encontrado"}, 404)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -195,11 +233,28 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         if parsed.path in ("/actuator/health", "/api/health"):
             return self._send_json({"status": "UP"})
 
+        if parsed.path == "/api/auth/eu":
+            quem = self._exigir()
+            if not quem:
+                return
+            return self._send_json(quem)
+
+        if parsed.path.startswith("/api/admin/usuarios"):
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            return self._send_json(auth_mock.listar_usuarios())
+
         if parsed.path.startswith("/api/talentos/"):
             try:
                 tid = int(parsed.path.rsplit("/", 1)[-1])
             except ValueError:
                 return self._send_json({"erro": "ID inválido"}, 400)
+            quem = self._exigir()
+            if not quem:
+                return
+            if quem["papel"] != auth_mock.PAPEL_ADMIN and quem["talentoId"] != tid:
+                return self._send_json({"erro": "Você só pode ver o seu próprio perfil."}, 403)
             talento = next((x for x in TALENTOS if x["id"] == tid), None)
             if not talento:
                 return self._send_json({"erro": "Talento não encontrado"}, 404)
@@ -214,15 +269,27 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             })
 
         if parsed.path == "/api/desafios":
+            if not self._exigir():
+                return
             return self._send_json(DESAFIOS)
 
         if parsed.path == "/api/vagas":
+            if not self._exigir():
+                return
             ativas = [v for v in VAGAS if v.get("status", "ativa") == "ativa"]
             return self._send_json(ativas)
 
         if parsed.path == "/api/ranking":
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
             if "vaga" not in query:
                 return self._send_json({"erro": "Parâmetro obrigatório: vaga"}, 400)
+            vaga = next((v for v in VAGAS if str(v.get("id")) == str(query["vaga"][0])), None)
+            if vaga is None:
+                return self._send_json({"erro": "Vaga não encontrada"}, 404)
+            if not auth_mock.pode_ver_vaga(quem, vaga):
+                return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
             ordenados = sorted(TALENTOS, key=calcular_match, reverse=True)
             # RN-07: nunca devolver nome, foto, genero ou cep no ranking
             return self._send_json([
@@ -244,6 +311,60 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
+
+        if self.path == "/api/auth/login":
+            email = (body.get("email") or "").strip().lower()
+            usuario = auth_mock.usuario_por_email(email)
+            if not usuario or not auth_mock.senha_confere(body.get("senha") or "", usuario["senha_hash"]):
+                return self._send_json({"erro": "E-mail ou senha inválidos."}, 401)
+            if not usuario["ativo"]:
+                return self._send_json({"erro": "Conta desativada. Fale com o administrador da plataforma."}, 401)
+            return self._send_json(auth_mock.resposta_login(usuario))
+
+        if self.path == "/api/auth/cadastro":
+            usuario, erro = auth_mock.cadastrar_talento(body, PROXIMO_CODIGO)
+            if erro:
+                return self._send_json(erro[1], erro[0])
+            return self._send_json(auth_mock.resposta_login(usuario), 201)
+
+        if self.path == "/api/auth/trocar-senha":
+            quem = self._exigir()
+            if not quem:
+                return
+            usuario = auth_mock.usuario_por_id(quem["usuarioId"])
+            if not auth_mock.senha_confere(body.get("senhaAtual") or "", usuario["senha_hash"]):
+                return self._send_json({"erro": "Senha atual incorreta."}, 401)
+            if len(body.get("novaSenha") or "") < 8:
+                return self._send_json({"erro": "A nova senha precisa ter pelo menos 8 caracteres."}, 400)
+            usuario["senha_hash"] = auth_mock.bcrypt_hash(body["novaSenha"])
+            usuario["trocar_senha"] = False
+            return self._send_json(auth_mock.resposta_login(usuario))
+
+        if self.path == "/api/admin/recrutadores":
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            criado, erro = auth_mock.criar_recrutador(body)
+            if erro:
+                return self._send_json(erro[1], erro[0])
+            usuario, senha_temporaria, recrutador_id = criado
+            return self._send_json({
+                "usuarioId": usuario["id"], "recrutadorId": recrutador_id, "email": usuario["email"],
+                "senhaTemporaria": senha_temporaria, "trocarSenha": True,
+                "mensagem": "Recrutador criado. Entregue a senha temporária por canal privado; ele será obrigado a trocá-la no primeiro acesso.",
+            }, 201)
+
+        # Daqui para baixo tudo exige login e papel.
+        if self.path in ("/api/explicar-match", "/api/entrevista-simulada", "/api/validacao-ia", "/api/submissoes"):
+            if not self._exigir([auth_mock.PAPEL_TALENTO, auth_mock.PAPEL_ADMIN]):
+                return
+        if self.path == "/api/recrutamento/solicitar-entrevista":
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            vaga = next((v for v in VAGAS if str(v.get("id")) == str(body.get("vagaId"))), None)
+            if vaga is not None and not auth_mock.pode_ver_vaga(quem, vaga):
+                return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
 
         if self.path == "/api/explicar-match":
             resultado = chamar_gemini(
@@ -319,5 +440,8 @@ if __name__ == "__main__":
     print(f" Acesse no navegador: http://localhost:{porta}")
     print(f" Healthcheck API:     http://localhost:{porta}/actuator/health")
     print(" IA Gemini:           " + ("ATIVA (GEMINI_API_KEY configurada)" if os.environ.get("GEMINI_API_KEY") else "sem chave, usando critérios"))
+    print(" Login (demo):        admin@verdehubskills.com.br/admin123")
+    print("                      talento@verdehubskills.com.br/talento123")
+    print("                      recrutador@nexotecnologia.com.br/recrutador123")
     print("====================================================")
     server.serve_forever()
