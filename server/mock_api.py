@@ -606,6 +606,27 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
 
         query = urllib.parse.parse_qs(parsed.query)
 
+        if self.path == "/api/validacao/submissoes":
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            desafios = {d["id"]: d for d in DESAFIOS}
+            fila = []
+            for x in SUBMISSOES:
+                if x.get("xp_creditado"):
+                    continue
+                d = desafios.get(x.get("desafio_id"), {})
+                info = perfil_completo(x.get("talento_id") or 0)
+                fila.append({
+                    "id": x["id"], "talentoId": x.get("talento_id"),
+                    "codigo": info.get("codigoAnonimo") or "",
+                    "desafioId": x.get("desafio_id"), "desafio": d.get("titulo", ""),
+                    "url": x.get("url"), "resumo": x.get("resumo", ""),
+                    "status": x.get("status"), "xp": d.get("xpRecompensa", 0),
+                    "data": x.get("data", ""),
+                })
+            return self._send_json(fila)
+
         if self.path == "/api/validacao/minhas-entregas":
             quem = self._exigir()
             if not quem:

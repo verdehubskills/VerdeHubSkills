@@ -34,6 +34,13 @@ public class ValidacaoController {
         return ResponseEntity.ok(plataformaService.minhasEntregas(quem));
     }
 
+    /** Fila de entregas esperando aprovação: é o que o admin vê para aprovar e liberar XP. */
+    @GetMapping("/submissoes")
+    public ResponseEntity<List<Map<String, Object>>> submissoesPendentes(
+            @AuthenticationPrincipal UsuarioAutenticado quem) {
+        return ResponseEntity.ok(plataformaService.submissoesPendentes());
+    }
+
     @PostMapping("/submissoes/{id}/aprovar")
     public ResponseEntity<SubmissaoResponseDTO> aprovar(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                         @PathVariable Integer id,

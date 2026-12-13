@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=37" />
+  <link rel="stylesheet" href="styles.css?v=39" />
 </head>
 <body>
   <a href="#main" class="skip-link">Pular para o conteúdo</a>
@@ -351,8 +351,8 @@
         <div class="card-top-row">
           <div>
             <span class="kicker-green">PRIMEIROS PASSOS</span>
-            <h3 style="margin:6px 0 4px">Sua conta está criada. Agora é construir o perfil.</h3>
-            <p class="muted-sm" style="margin:0">
+            <h3 id="passo-titulo" style="margin:6px 0 4px">Sua conta está criada. Agora é construir o perfil.</h3>
+            <p class="muted-sm" id="passo-subtitulo" style="margin:0">
               Seu XP e suas competências começam em zero: o que conta aqui é trilha concluída e entrega aprovada.
             </p>
           </div>
@@ -737,6 +737,16 @@
       </div>
 
       <div id="rtab-entregas" class="rtab-pane hidden">
+        <div class="surface-card" id="fila-entregas-card">
+          <div class="card-top-row">
+            <div>
+              <h3>Entregas esperando aprovação</h3>
+              <p class="muted-sm">Aprovar aqui é o que credita o XP e grava a competência no perfil do talento.</p>
+            </div>
+            <button class="btn-outline-sm" onclick="carregarFilaEntregas()">Atualizar</button>
+          </div>
+          <div id="fila-entregas-admin" style="margin-top:12px"><p class="muted-sm">Carregando as entregas…</p></div>
+        </div>
         <div class="surface-card">
           <h3>Entregas para validar</h3>
           <p class="muted-sm">Entregas com trilha, link, resumo e pré-validação por IA. Nome oculto na triagem às cegas.</p>
@@ -1124,7 +1134,7 @@
     </div>
   </footer>
 
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=39"></script>
 
   <footer class="rodape-legal">
     <span>© VerdeHubSkills</span>

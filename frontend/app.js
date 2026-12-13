@@ -675,9 +675,13 @@ function abrirSessaoComResposta(dados) {
   }
   if (sessaoAtual.role === "recrutador") {
     navegar("recrutador");
+    // Ranking e candidaturas vêm da API ao entrar: a triagem já abre com gente de verdade.
+    carregarRankingDaApi().then(() => renderRanking());
+    carregarCandidaturasRecebidas();
     mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
   } else if (sessaoAtual.role === "admin") {
     navegar("admin");
+    carregarRankingDaApi().then(() => renderRanking());
     mostrarToast("Login como Administrador · você cria e gerencia os acessos de recrutador.");
   } else {
     // O painel do talento é SEMPRE o perfil da conta logada: nunca o de outro talento.
@@ -750,8 +754,12 @@ async function carregarPerfilDoTalentoLogado() {
   });
   if (!apiOnline || !sessaoAtual.talentoId) return;
   try {
+    // O servidor é a fonte: se ele negar, o perfil NÃO pode aparecer zerado.
     const resp = await apiFetch("/api/talentos/" + sessaoAtual.talentoId);
-    if (!resp.ok) return;
+    if (!resp.ok) {
+      console.warn("perfil do talento:", resp.status, "para talentoId", sessaoAtual.talentoId);
+      return;
+    }
     const p = await resp.json();
     try { sessionStorage.setItem("vhs_perfil", JSON.stringify(p)); } catch (_) {}
     aplicarFotoNoAvatar();
@@ -815,8 +823,12 @@ function carregarSessaoSalva() {
     navegar("talento");
   } else if (sessaoAtual && sessaoAtual.role === "recrutador") {
     navegar("recrutador");
+    carregarRankingDaApi().then(() => renderRanking());
+    carregarCandidaturasRecebidas();
   } else if (sessaoAtual && sessaoAtual.role === "admin") {
     navegar("admin");
+    carregarRankingDaApi().then(() => renderRanking());
+    carregarCandidaturasRecebidas();
   }
   aplicarEstadoSessaoNaUI();
 }
@@ -1270,9 +1282,11 @@ async function carregarRankingDaApi() {
     const lista = await resp.json();
     if (!Array.isArray(lista)) return;
     lista.forEach((r) => {
-      const existente = DATA.talentos.find((t) => t.codigo === r.codigo);
+      // Chave da identidade é o id do talento: código pode repetir entre seed e cadastro.
+      const existente = DATA.talentos.find((t) => Number(t.id) === Number(r.talentoId))
+        || DATA.talentos.find((t) => t.codigo === r.codigo);
       const item = {
-        id: existente ? existente.id : (r.talentoId || existente?.id || 0),
+        id: Number(r.talentoId) || (existente ? existente.id : 0),
         codigo: r.codigo, municipio: r.municipio, xp: r.xp,
         estado: existente?.estado || "RS",
         competencias: existente?.competencias || [],
@@ -1285,6 +1299,8 @@ async function carregarRankingDaApi() {
       else DATA.talentos.push(item);
     });
     renderTudo();
+    renderRanking();
+    renderEntregasRecrutador();
   } catch (_) {}
 }
 
@@ -1467,7 +1483,10 @@ function renderTudo() {
   if (rl) rl.innerHTML = rank[0] ? radarSVG(rank[0]) : "";
 
   const rt = document.getElementById("radar-talento");
-  if (rt) rt.innerHTML = radarSVG(ativo);
+  if (rt) {
+    const html = radarSVG(ativo);
+    if (rt.innerHTML !== html) rt.innerHTML = html;   // perfil mudou (XP/competência) -> mapa muda
+  }
 
   const saud = document.getElementById("talento-saudacao");
   if (saud) {
@@ -1783,7 +1802,10 @@ async function enviarDrawer() {
   if (urlInput) urlInput.value = "";
   if (textoInput) textoInput.value = "";
 
-  mostrarToast(`Entrega do desafio ${d.id} pré-validada pela IA (${analiseIA.score}/100: ${analiseIA.veredito}). Mentor confirma a aprovação final.`);
+  // Recarrega o perfil do servidor: a entrega já conta em "desafios entregues".
+  await carregarPerfilDoTalentoLogado();
+  renderTudo();
+  mostrarToast(`Entrega do desafio ${d.id} enviada (pré-validação IA ${analiseIA.score}/100). O XP entra no perfil depois que o mentor aprovar.`);
 }
 
 function renderVagas() {
@@ -2844,6 +2866,17 @@ function atualizarPainelNovoTalento() {
 
   const entregues = PERFIL_PROPRIO.desafiosEntregues || 0;
   const aprovados = PERFIL_PROPRIO.desafiosAprovados || 0;
+  const comps = (PERFIL_PROPRIO.competencias || []).length;
+  const xpAtual = PERFIL_PROPRIO.xp || 0;
+  // Título e texto acompanham o estado real do perfil: nada de dizer "conta zerada" para quem já tem XP.
+  const titulo = document.getElementById("passo-titulo");
+  if (titulo) titulo.textContent = (xpAtual > 0 || aprovados > 0)
+    ? "Seu perfil está evoluindo."
+    : "Sua conta está criada. Agora é construir o perfil.";
+  const sub = document.getElementById("passo-subtitulo");
+  if (sub) sub.textContent = (xpAtual > 0 || aprovados > 0)
+    ? `${xpAtual} XP conquistados · ${comps} competência${comps === 1 ? "" : "s"} validada${comps === 1 ? "" : "s"} · ${aprovados} entrega${aprovados === 1 ? "" : "s"} aprovada${aprovados === 1 ? "" : "s"}. Continue nas trilhas para subir no ranking.`
+    : "Seu XP e suas competências começam em zero: o que conta aqui é trilha concluída e entrega aprovada.";
   const elDes = document.getElementById("passo-desafios");
   if (elDes) elDes.textContent = entregues + (entregues === 1 ? " entregue" : " entregues") + " · " + aprovados + " aprovado" + (aprovados === 1 ? "" : "s");
 
@@ -3152,6 +3185,7 @@ function solicitarEntrevistaCandidatura(codigo, vagaId) {
 }
 
 let CANDIDATURAS_RECEBIDAS = [];
+let FILA_ENTREGAS = [];
 
 /** Candidaturas reais às vagas do recrutador logado, agrupadas por vaga. */
 async function carregarCandidaturasRecebidas() {
@@ -3245,7 +3279,54 @@ async function carregarCandidaturasRecebidasNaVisao() {
   } catch (_) {}
 }
 
+/** Fila de entregas que esperam aprovação, vinda do servidor. */
+async function carregarFilaEntregas() {
+  const alvo = document.getElementById("fila-entregas-admin");
+  if (!alvo || !sessaoAtual || sessaoAtual.role !== "admin" || !apiOnline) return;
+  try {
+    const resp = await apiFetch("/api/validacao/submissoes");
+    if (!resp.ok) return;
+    const fila = await resp.json();
+    FILA_ENTREGAS = Array.isArray(fila) ? fila : [];
+    if (!FILA_ENTREGAS.length) {
+      alvo.innerHTML = '<p class="muted-sm">Nenhuma entrega esperando aprovação.</p>';
+      return;
+    }
+    alvo.innerHTML = FILA_ENTREGAS.map((e) => `
+      <div class="drawer-box" style="padding:12px;margin-bottom:10px">
+        <div class="card-top-row">
+          <strong>${escaparHtml(e.codigo || "—")} · ${escaparHtml(e.desafio || "Desafio")}</strong>
+          <span class="badge-xp">+${e.xp || 0} XP</span>
+        </div>
+        <p class="muted-sm" style="margin:6px 0">${escaparHtml((e.resumo || "").slice(0, 180) || "Sem resumo enviado.")}</p>
+        <div style="display:flex;gap:8px">
+          <button class="btn-primary-sm" onclick="aprovarEntregaReal(${e.id})">Aprovar e liberar +${e.xp || 0} XP</button>
+          <button class="btn-outline-sm" onclick="carregarFilaEntregas()">Atualizar</button>
+        </div>
+      </div>`).join("");
+  } catch (_) {}
+}
+
+/** Aprovação de verdade: o servidor credita o XP uma única vez e grava a competência. */
+async function aprovarEntregaReal(submissaoId) {
+  try {
+    const resp = await apiFetch(`/api/validacao/submissoes/${submissaoId}/aprovar`, { method: "POST" });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      mostrarToast(d.erro || "Não foi possível aprovar esta entrega.");
+      return;
+    }
+    mostrarToast(d.mensagem || "Entrega aprovada: XP creditado.");
+    await carregarFilaEntregas();
+    await carregarRankingDaApi();
+    renderTudo();
+  } catch (_) {
+    mostrarToast("Não foi possível aprovar agora. Tente de novo.");
+  }
+}
+
 function renderEntregasRecrutador() {
+  carregarFilaEntregas();
   carregarCandidaturasRecebidas();
   const el = document.getElementById("entregas-recrutador");
   const visao = document.getElementById("candidaturas-recrutador-visao");
@@ -3292,6 +3373,8 @@ function trocarAbaRecrutador(tab) {
   const pane = document.getElementById("rtab-" + tab);
   if (pane) pane.classList.remove("hidden");
   renderEntregasRecrutador();
+  // A triagem monta a tabela AQUI: antes ela só aparecia ao trocar vaga/cidade.
+  if (tab === "triagem") renderRanking();
 
   document.querySelectorAll(".tab-pill").forEach((b) => {
     b.classList.toggle("ativo", b.dataset.rtab === tab);

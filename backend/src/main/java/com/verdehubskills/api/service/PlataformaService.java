@@ -268,6 +268,28 @@ public class PlataformaService {
                 .toList();
     }
 
+    /** Fila do admin: entregas que ainda esperam aprovação (é a aprovação que credita XP). */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> submissoesPendentes() {
+        return submissaoDesafioRepository.findAll().stream()
+                .filter(s -> !Boolean.TRUE.equals(s.getXpCreditado()))
+                .map(s -> {
+                    Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("id", s.getId());
+                    m.put("talentoId", s.getTalento() != null ? s.getTalento().getId() : null);
+                    m.put("codigo", s.getTalento() != null ? s.getTalento().getCodigoAnonimo() : "");
+                    m.put("desafioId", s.getDesafio() != null ? s.getDesafio().getId() : null);
+                    m.put("desafio", s.getDesafio() != null ? s.getDesafio().getTitulo() : "");
+                    m.put("url", s.getUrlEntrega());
+                    m.put("resumo", "");
+                    m.put("status", s.getStatus());
+                    m.put("xp", s.getDesafio() != null ? s.getDesafio().getXpRecompensa() : 0);
+                    m.put("data", s.getDataSubmissao() != null ? s.getDataSubmissao().toString() : "");
+                    return m;
+                })
+                .toList();
+    }
+
     /** Moderação: o admin confere conteúdo ofensivo e foto indevida antes de liberar o perfil. */
     @Transactional
     public PerfilCompletoDTO moderar(Integer talentoId, String status, String motivo) {
