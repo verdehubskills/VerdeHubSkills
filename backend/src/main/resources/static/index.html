@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=35" />
+  <link rel="stylesheet" href="styles.css?v=36" />
 </head>
 <body>
   <a href="#main" class="skip-link">Pular para o conteúdo</a>
@@ -661,6 +661,17 @@
           </div>
         </div>
 
+        <div class="surface-card" style="margin-top:16px" id="candidaturas-recebidas-card">
+          <div class="card-top-row">
+            <div>
+              <h3>Candidaturas às suas vagas</h3>
+              <p class="muted-sm">Quem se candidatou de verdade, vaga por vaga. Triagem às cegas: aparece o código, nunca o nome.</p>
+            </div>
+            <button class="btn-outline-sm" onclick="carregarCandidaturasRecebidas()">Atualizar</button>
+          </div>
+          <div id="candidaturas-recebidas" style="margin-top:12px"><p class="muted-sm">Carregando as candidaturas…</p></div>
+        </div>
+
         <div class="surface-card" style="margin-top:16px">
           <div class="card-top-row">
             <div>
@@ -864,7 +875,8 @@
         <div class="form-grid-2">
           <div><label for="cur-nome">Nome completo</label><input id="cur-nome" type="text" autocomplete="name" /></div>
           <div><label for="cur-email">E-mail de contato</label><input id="cur-email" type="email" autocomplete="email" /></div>
-          <div><label for="cur-nascimento">Data de nascimento</label><input id="cur-nascimento" type="date" /></div>
+          <div><label for="cur-nascimento">Data de nascimento</label><input id="cur-nascimento" type="date" max="2009-12-31" title="É preciso ter 16 anos ou mais" />
+          <span class="muted-sm">É preciso ter 16 anos ou mais.</span></div>
           <div><label for="cur-genero">Gênero (opcional)</label>
             <select id="cur-genero">
               <option value="">Prefiro não informar</option>
@@ -1087,7 +1099,7 @@
     </div>
   </footer>
 
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=36"></script>
 
   <footer class="rodape-legal">
     <span>© VerdeHubSkills</span>

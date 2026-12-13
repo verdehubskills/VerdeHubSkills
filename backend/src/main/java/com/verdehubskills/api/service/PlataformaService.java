@@ -235,6 +235,7 @@ public class PlataformaService {
         if (body.municipio() != null) t.setMunicipio(limitar(body.municipio(), 100));
         t.setEstado(limitar(body.estado(), 2));
         t.setTelefone(limitar(body.telefone(), 40));
+        validarNascimento(body.dataNascimento());
         t.setDataNascimento(limitar(body.dataNascimento(), 10));
         t.setGenero(limitar(body.genero(), 20));
         t.setDisponibilidade(limitar(body.disponibilidade(), 60));
@@ -347,7 +348,8 @@ public class PlataformaService {
                         v.getRecrutador() != null ? v.getRecrutador().getNomeEmpresa() : null,
                         v.getMunicipio(),
                         v.getModalidade(),
-                        v.getStatus()
+                        v.getStatus(),
+                        v.getRecrutador() != null ? v.getRecrutador().getId() : null
                 )).toList();
     }
 

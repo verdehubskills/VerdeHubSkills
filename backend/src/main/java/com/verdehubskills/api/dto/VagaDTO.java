@@ -6,6 +6,7 @@ public record VagaDTO(
         String empresa,
         String municipio,
         String modalidade,
-        String status
+        String status,
+        Integer recrutadorId
 ) {
 }

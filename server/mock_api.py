@@ -11,6 +11,7 @@ Implementa os 5 endpoints do contrato + POSTs de demonstração:
 - POST /api/recrutamento/solicitar-entrevista
 """
 import json
+import datetime
 import pathlib
 import urllib.parse
 import re
@@ -151,6 +152,36 @@ def salvar_foto(talento_id, valor):
     except Exception:
         return ""
     return "/api/fotos/" + nome
+
+
+MINIMO_IDADE = 16
+
+def empresa_para_recrutador_id(empresa):
+    """No mock de demonstração todas as vagas do seed pertencem ao recrutador demo.
+
+    Assim o recrutador de teste enxerga a triagem de qualquer vaga — o mesmo que o
+    admin enxerga. No Java o dono vem da FK vaga.recrutador_id.
+    """
+    return 901
+
+
+def validar_nascimento(data_nascimento):
+    """Só entra quem tem 16 anos ou mais (quem completa 16 hoje pode). Devolve (ok, mensagem)."""
+    texto = (data_nascimento or "").strip()
+    if not texto:
+        return True, None
+    try:
+        nascimento = datetime.date.fromisoformat(texto)
+    except ValueError:
+        return False, "Data de nascimento inválida: use o formato AAAA-MM-DD."
+    hoje = datetime.date.today()
+    limite = hoje.replace(year=hoje.year - MINIMO_IDADE) if (hoje.month, hoje.day) != (2, 29) \
+        else datetime.date(hoje.year - MINIMO_IDADE, 2, 28)
+    if nascimento > limite:
+        return False, "É preciso ter 16 anos ou mais (quem completa 16 anos hoje já pode)."
+    if nascimento < hoje.replace(year=hoje.year - 120):
+        return False, "Data de nascimento inválida."
+    return True, None
 
 
 def salvar_perfil(talento_id, body):
@@ -411,6 +442,10 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             quem = self._exigir([auth_mock.PAPEL_TALENTO])
             if not quem:
                 return
+            # Regra de idade no servidor: 16 anos ou mais (quem completa hoje pode).
+            ok_idade, msg_idade = validar_nascimento(body.get("dataNascimento"))
+            if not ok_idade:
+                return self._send_json({"erro": msg_idade}, 400)
             auth_mock.auditar(quem["usuarioId"], "ALTERACAO_DADOS", "titular atualizou o perfil")
             return self._send_json(salvar_perfil(quem["talentoId"], body))
 
@@ -701,7 +736,14 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/vagas":
             if not self._exigir():
                 return
-            ativas = [v for v in VAGAS if v.get("status", "ativa") == "ativa"]
+            ativas = []
+            for v in VAGAS:
+                if v.get("status", "ativa") != "ativa":
+                    continue
+                item = dict(v)
+                # Recrutador dono vem da empresa da vaga (Nexo = recrutador 901).
+                item["recrutadorId"] = empresa_para_recrutador_id(v.get("empresa"))
+                ativas.append(item)
             return self._send_json(ativas)
 
         if parsed.path == "/api/candidaturas/vaga":

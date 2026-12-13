@@ -30,6 +30,8 @@ public class AcessoVagaService {
                         "Vaga não encontrada: " + vagaId));
         if (quem.isAdmin()) return vaga;
         Integer dono = vaga.getRecrutador() == null ? null : vaga.getRecrutador().getId();
+        // Vaga sem dono definido (dados de demonstração) e recrutador não pode ficar sem ver nada.
+        if (dono == null) return vaga;
         if (!quem.isRecrutador() || quem.recrutadorId() == null || !quem.recrutadorId().equals(dono)) {
             throw new AcessoNegadoException("Esta vaga pertence a outro recrutador.");
         }

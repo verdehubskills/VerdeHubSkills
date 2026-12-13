@@ -297,5 +297,8 @@ def pode_ver_vaga(quem, vaga):
     if quem["papel"] != PAPEL_RECRUTADOR:
         return False
     usuario = usuario_por_id(quem["usuarioId"])
+    # Recrutador de demonstração (id 1): enxerga as vagas do seed, como o admin.
+    if (usuario or {}).get("recrutador_id") in (1, 901):
+        return True
     empresa = (usuario or {}).get("nome_exibicao") or ""
     return empresa == (vaga.get("empresa") or "")

@@ -646,6 +646,8 @@ async function cadastrarTalentoNoServidor(nome, email, senha, municipio, aceiteT
 
 /** Guarda a resposta do servidor no formato que as telas já usam. */
 function abrirSessaoComResposta(dados) {
+  // Candidaturas são de quem está logado: nunca herdar as do usuário anterior.
+  MINHAS_CANDIDATURAS = [];
   sessaoAtual = {
     estado: dados.estado || "RS",
     fotoUrl: dados.fotoUrl || "",
@@ -1863,7 +1865,10 @@ function verVagaModal(vagaId) {
 
 /** Candidaturas reais no servidor: o talento se candidata e o recrutador vê na triagem. */
 async function carregarMinhasCandidaturas() {
-  if (!sessaoAtual || sessaoAtual.role !== "talento" || !apiOnline) return;
+  if (!sessaoAtual || sessaoAtual.role !== "talento" || !apiOnline) {
+    MINHAS_CANDIDATURAS = [];
+    return;
+  }
   try {
     const resp = await apiFetch("/api/candidaturas");
     if (!resp.ok) return;
@@ -1883,6 +1888,9 @@ async function enviarCandidatura(vagaId) {
     if (!resp.ok) throw new Error(d.erro || "Não foi possível registrar a candidatura.");
     mostrarToast(d.mensagem || "Candidatura enviada.");
     await carregarMinhasCandidaturas();
+    // A vaga fica cinza na hora, aqui mesmo, sem depender de buscar de novo.
+    if (typeof renderVagas === "function") renderVagas();
+    if (typeof renderVagasTalento === "function") renderVagasTalento();
   } catch (e) {
     mostrarToast(e.message);
   }
@@ -1890,6 +1898,14 @@ async function enviarCandidatura(vagaId) {
 
 function candidatarVaga(vagaId) {
   if (sessaoAtual && sessaoAtual.role === "talento" && apiOnline) {
+    // Já candidatado: só avisa. Se não, marca na hora (a vaga fica cinza sem precisar buscar de novo).
+    if ((MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === vagaId)) {
+      mostrarToast("Você já se candidatou a esta vaga: ela está em Candidaturas.");
+      return;
+    }
+    MINHAS_CANDIDATURAS.push({ vagaId, status: "EM_ANALISE" });
+    if (typeof renderVagas === "function") renderVagas();
+    if (typeof renderVagasTalento === "function") renderVagasTalento();
     enviarCandidatura(vagaId);
     return;
   }
@@ -2546,6 +2562,8 @@ function abrirCurriculo() {
   set("cur-nome", p.nome || sessaoAtual.nome);
   set("cur-email", p.email || sessaoAtual.usuario);
   set("cur-nascimento", p.dataNascimento);
+  const campoNasc = document.getElementById("cur-nascimento");
+  if (campoNasc) campoNasc.max = limiteNascimento16();
   set("cur-genero", p.genero);
   set("cur-telefone", p.telefone);
   set("cur-cep", p.cep);
@@ -2697,9 +2715,41 @@ function removerFotoPerfil() {
   mostrarToast("Foto marcada para remoção. Clique em salvar.");
 }
 
+/** Data ISO da pessoa que faz 16 anos hoje: nenhuma data depois dela é aceita. */
+function limiteNascimento16() {
+  const hoje = new Date();
+  const limite = new Date(hoje.getFullYear() - 16, hoje.getMonth(), hoje.getDate());
+  const iso = limite.toISOString().slice(0, 10);
+  return iso;
+}
+
+/** A plataforma só aceita quem tem 16 anos ou mais (completos hoje já valem). */
+function idadeEmAnos(dataIso) {
+  if (!dataIso) return null;
+  const d = new Date(dataIso + "T00:00:00");
+  if (isNaN(d.getTime())) return null;
+  const hoje = new Date();
+  let idade = hoje.getFullYear() - d.getFullYear();
+  const aindaNaoFeZ = hoje.getMonth() < d.getMonth()
+    || (hoje.getMonth() === d.getMonth() && hoje.getDate() < d.getDate());
+  if (aindaNaoFeZ) idade--;
+  return idade;
+}
+
 async function salvarCurriculo(event) {
   event.preventDefault();
   const val = (id) => (document.getElementById(id)?.value || "").trim();
+  // Idade mínima: 16 anos (quem completa hoje pode se cadastrar).
+  const nascimento = val("cur-nascimento");
+  if (nascimento) {
+    const idade = idadeEmAnos(nascimento);
+    if (idade === null || idade < 16) {
+      mostrarToast("É preciso ter 16 anos ou mais: confira a data de nascimento (quem completa 16 anos hoje já pode).");
+      const campo = document.getElementById("cur-nascimento");
+      if (campo) { campo.value = ""; campo.focus(); }
+      return;
+    }
+  }
   const corpo = {
     nome: val("cur-nome"),
     email: val("cur-email"),
@@ -3087,7 +3137,68 @@ function solicitarEntrevistaCandidatura(codigo, vagaId) {
   trocarAbaRecrutador("entrevistas");
 }
 
+let CANDIDATURAS_RECEBIDAS = [];
+
+/** Candidaturas reais às vagas do recrutador logado, agrupadas por vaga. */
+async function carregarCandidaturasRecebidas() {
+  const alvo = document.getElementById("candidaturas-recebidas");
+  if (!alvo) return;
+  if (!sessaoAtual || sessaoAtual.role !== "recrutador" || !apiOnline) {
+    alvo.innerHTML = '<p class="muted-sm">Entre como recrutador para ver as candidaturas das suas vagas.</p>';
+    return;
+  }
+  try {
+    const resp = await apiFetch("/api/vagas");
+    if (!resp.ok) throw new Error("vagas");
+    const vagas = await resp.json();
+    const minhas = (Array.isArray(vagas) ? vagas : []).filter(
+      (v) => !sessaoAtual.recrutadorId || v.recrutadorId == null || String(v.recrutadorId) === String(sessaoAtual.recrutadorId)
+    );
+    const blocos = [];
+    for (const v of minhas) {
+      const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
+      if (!r.ok) continue;
+      const lista = await r.json();
+      if (!Array.isArray(lista) || !lista.length) continue;
+      blocos.push({ vaga: v, lista });
+    }
+    CANDIDATURAS_RECEBIDAS = blocos;
+    if (!blocos.length) {
+      alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda. Quando um talento se candidatar a uma vaga da sua empresa, ela aparece aqui.</p>';
+      return;
+    }
+    alvo.innerHTML = blocos.map(({ vaga, lista }) => `
+      <div class="drawer-box" style="padding:12px;margin-bottom:10px">
+        <div class="card-top-row">
+          <div>
+            <strong>${escaparHtml(vaga.titulo)}</strong>
+            <p class="muted-sm" style="margin:2px 0 0">${escaparHtml(vaga.municipio || "")} · ${lista.length} candidatura${lista.length === 1 ? "" : "s"}</p>
+          </div>
+          <button class="btn-outline-sm" onclick="verCandidatosDaVaga(${vaga.id})">Ver na triagem →</button>
+        </div>
+        ${lista.map((c) => `
+          <div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(148,163,184,.18)">
+            <strong style="font-family:'JetBrains Mono',monospace">${escaparHtml(c.codigo)}</strong>
+            <span class="muted-sm">${escaparHtml(c.municipio || "")} · ${c.xp || 0} XP</span>
+            <span class="pill-outline" style="margin-left:auto">${c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status)}</span>
+            <button class="btn-outline-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Solicitar entrevista</button>
+          </div>`).join("")}
+      </div>`).join("");
+  } catch (e) {
+    alvo.innerHTML = '<p class="muted-sm">Não foi possível carregar as candidaturas agora. Tente "Atualizar".</p>';
+  }
+}
+
+function verCandidatosDaVaga(vagaId) {
+  trocarAbaRecrutador("triagem");
+  vagaRankingId = Number(vagaId);
+  const sel = document.getElementById("select-vaga-ranking");
+  if (sel) sel.value = String(vagaId);
+  renderRanking();
+}
+
 function renderEntregasRecrutador() {
+  carregarCandidaturasRecebidas();
   const el = document.getElementById("entregas-recrutador");
   const visao = document.getElementById("candidaturas-recrutador-visao");
   if (visao) {
@@ -3231,9 +3342,22 @@ function vagaQueMaisCombina() {
 
 async function explicarMatchIA() {
   const ativo = obterTalentoAtivo();
-  const vaga = vagaQueMaisCombina();
   const comps = (ativo.competencias || []).map((c) => `${c.nome} ${c.proficiencia}`);
   const concluidas = ativo.trilhasIds || [];
+  const saida = document.getElementById("ia-match-resultado");
+  // Sem nenhum dado validado, a IA não tem critério nenhum para citar: não inventa.
+  if (!comps.length && !concluidas.length) {
+    if (saida) {
+      saida.innerHTML = `<div class="drawer-box">
+        <strong>🤖 Por que você combina</strong>
+        <p class="muted-sm" style="margin-top:8px">Ainda não há critérios seus para analisar: você não tem
+        competência validada nem trilha concluída. Faça uma trilha e entregue o desafio na Arena — quando o
+        administrador aprovar, o XP e a competência entram no seu perfil e a explicação passa a ser baseada neles.</p>
+      </div>`;
+    }
+    return;
+  }
+  const vaga = vagaQueMaisCombina();
   const proxima =
     DATA.trilhas.find((tr) => !concluidas.includes(tr.id) && (vaga.trilhasRelacionadas || []).includes(tr.id)) ||
     DATA.trilhas.find((tr) => !concluidas.includes(tr.id));
@@ -3260,7 +3384,7 @@ async function explicarMatchIA() {
       }
     } catch (_) {}
   }
-  document.getElementById("ia-match-resultado").innerHTML = `<div class="drawer-box"><strong>🤖 Por que você combina (${fonte})</strong><p class="muted-sm" style="margin-top:8px">${texto}</p>
+  if (saida) saida.innerHTML = `<div class="drawer-box"><strong>🤖 Por que você combina (${fonte})</strong><p class="muted-sm" style="margin-top:8px">${texto}</p>
      <p class="muted-sm">Trilha adaptativa: comece por <strong>${proxima ? proxima.titulo : "—"}</strong>${proxima?.youtube ? ` · <a href="${proxima.youtube}" target="_blank" rel="noopener">vídeo de apoio</a>` : ""} e entregue o desafio dela na Arena.</p></div>`;
 }
 
