@@ -1830,7 +1830,9 @@ function verVagaModal(vagaId) {
       .join("")}
     <p class="muted-sm" style="margin-top:10px">Skill Match: média das proficiências validadas do talento.</p>
     <div style="display:flex;gap:10px;margin-top:18px">
-      <button class="btn-primary-sm" onclick="fecharModal(); candidatarVaga(${v.id})">Candidatar-me agora</button>
+      ${(MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id)
+        ? '<button class="btn-primary-sm" disabled style="opacity:.6;cursor:default">Candidatura já enviada</button>'
+        : `<button class="btn-primary-sm" onclick="fecharModal(); candidatarVaga(${v.id})">Candidatar-me agora</button>`}
     </div>
   `);
 }
