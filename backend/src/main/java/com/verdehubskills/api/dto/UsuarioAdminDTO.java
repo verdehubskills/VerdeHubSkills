@@ -15,5 +15,6 @@ public record UsuarioAdminDTO(
         String responsavel,
         String emailContato,
         String telefone,
-        boolean exclusaoSolicitada
+        boolean exclusaoSolicitada,
+        String novidades // "ACEITO", "RECUSADO" ou null (não escolheu)
 ) {}

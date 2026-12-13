@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
 </head>
 <body>
   <a href="#main" class="skip-link">Pular para o conteúdo</a>
@@ -801,6 +801,7 @@
                 <th style="text-align:left">Contato</th>
                 <th style="text-align:left">Situação</th>
                 <th style="text-align:left">Senha</th>
+                <th style="text-align:left">Novidades</th>
                 <th style="text-align:left">Ação</th>
               </tr>
             </thead>
@@ -936,7 +937,10 @@
         <p class="muted-sm">Seus dados pessoais serão anonimizados e o acesso será apagado. O histórico agregado (XP, competências) permanece sem identificar você. Esta ação não pode ser desfeita.</p>
         <form onsubmit="confirmarExclusaoConta(event)">
           <label for="lgpd-senha">Digite sua senha para confirmar</label>
-          <input id="lgpd-senha" type="password" autocomplete="current-password" />
+          <div class="campo-senha">
+            <input id="lgpd-senha" type="password" autocomplete="current-password" />
+            <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('lgpd-senha', this)">👁</button>
+          </div>
           <button type="submit" class="btn-primary-full" style="margin-top:12px;background:#b91c1c">Excluir minha conta</button>
         </form>
       </div>
@@ -966,7 +970,10 @@
         <input id="login-usuario" type="text" autocomplete="username" placeholder="talento ou recrutador" required />
 
         <label for="login-senha" style="margin-top:10px">Senha</label>
-        <input id="login-senha" type="password" autocomplete="current-password" placeholder="••••••" required />
+        <div class="campo-senha">
+          <input id="login-senha" type="password" autocomplete="current-password" placeholder="••••••" required />
+          <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('login-senha', this)">👁</button>
+        </div>
 
         <p id="login-erro" class="muted-sm hidden" style="color:#f87171;margin-top:8px;font-weight:600">
           Usuário ou senha inválidos.
@@ -1008,7 +1015,10 @@
         <input id="cadastro-municipio" type="text" placeholder="Canoas, Esteio, Recife…" required />
 
         <label for="cadastro-senha" style="margin-top:10px">Senha (mínimo 8 caracteres)</label>
-        <input id="cadastro-senha" type="password" autocomplete="new-password" minlength="8" placeholder="••••••••" required />
+        <div class="campo-senha">
+          <input id="cadastro-senha" type="password" autocomplete="new-password" minlength="8" placeholder="••••••••" required />
+          <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('cadastro-senha', this)">👁</button>
+        </div>
 
         <!-- LGPD: consentimento explícito, com finalidade e versão do documento -->
         <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-weight:500">
@@ -1048,10 +1058,16 @@
       </p>
       <form onsubmit="processarTrocaSenha(event)">
         <label for="senha-atual">Senha temporária</label>
-        <input id="senha-atual" type="password" autocomplete="current-password" required />
+        <div class="campo-senha">
+          <input id="senha-atual" type="password" autocomplete="current-password" required />
+          <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('senha-atual', this)">👁</button>
+        </div>
 
         <label for="senha-nova" style="margin-top:10px">Nova senha (mínimo 8 caracteres)</label>
-        <input id="senha-nova" type="password" autocomplete="new-password" minlength="8" required />
+        <div class="campo-senha">
+          <input id="senha-nova" type="password" autocomplete="new-password" minlength="8" required />
+          <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('senha-nova', this)">👁</button>
+        </div>
 
         <p id="senha-erro" class="muted-sm hidden" style="color:#f87171;margin-top:8px;font-weight:600"></p>
 
@@ -1071,7 +1087,7 @@
     </div>
   </footer>
 
-  <script src="app.js?v=32"></script>
+  <script src="app.js?v=33"></script>
 
   <footer class="rodape-legal">
     <span>© VerdeHubSkills</span>

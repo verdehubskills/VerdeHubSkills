@@ -306,6 +306,17 @@ public class AuthService {
         );
     }
 
+    /** O admin enxerga se o titular aceitou receber novidades por e-mail (LGPD: finalidade MARKETING). */
+    private String novidades(Usuario u) {
+        try {
+            return consentimentoService.vigente(u.getId(), Consentimento.FINALIDADE_MARKETING)
+                    .map(c -> Boolean.TRUE.equals(c.getAceito()) ? "ACEITO" : "RECUSADO")
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private String nomeExibicao(Usuario usuario) {
         if (usuario.getTalentoId() != null) {
             return talentoRepository.findById(usuario.getTalentoId())
@@ -330,7 +341,8 @@ public class AuthService {
                 rec == null ? null : rec.getResponsavel(),
                 rec == null ? null : rec.getEmailContato(),
                 rec == null ? null : rec.getTelefone(),
-                Boolean.TRUE.equals(u.getExclusaoSolicitada()));
+                Boolean.TRUE.equals(u.getExclusaoSolicitada()),
+                novidades(u));
     }
 
     private static String limpar(String valor) {

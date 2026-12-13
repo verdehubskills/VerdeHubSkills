@@ -217,6 +217,17 @@ def criar_recrutador(body):
     return (usuario, senha_temporaria, recrutador_id), None
 
 
+def novidades_de(usuario_id):
+    """Escolha vigente de MARKETING: "ACEITO", "RECUSADO" ou None (não escolheu)."""
+    achado = None
+    for c in CONSENTIMENTOS:
+        if c.get("usuario_id") == usuario_id and c.get("finalidade") == "MARKETING":
+            achado = c
+    if achado is None:
+        return None
+    return "ACEITO" if achado.get("aceito") else "RECUSADO"
+
+
 def listar_usuarios():
     """Lista para o admin: inclui o contato da empresa recrutadora (dado do recrutador)."""
     saida = []
@@ -231,6 +242,8 @@ def listar_usuarios():
             "responsavel": contato.get("responsavel"),
             "emailContato": contato.get("email_contato"),
             "telefone": contato.get("telefone"),
+            # O admin precisa saber se o titular aceitou receber novidades (LGPD).
+            "novidades": novidades_de(u["id"]),
         })
     return saida
 

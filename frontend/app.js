@@ -1058,6 +1058,20 @@ async function processarTrocaSenha(event) {
   }
 }
 
+/** Mostra ou oculta a senha digitada, para o usuário conferir antes de entrar. */
+function alternarSenha(id, botao) {
+  const campo = document.getElementById(id);
+  if (!campo) return;
+  const mostrando = campo.type === "text";
+  campo.type = mostrando ? "password" : "text";
+  if (botao) {
+    botao.textContent = mostrando ? "👁" : "🙈";
+    botao.setAttribute("aria-pressed", String(!mostrando));
+    botao.setAttribute("aria-label", mostrando ? "Mostrar a senha" : "Ocultar a senha");
+    botao.setAttribute("title", mostrando ? "Mostrar a senha" : "Ocultar a senha");
+  }
+}
+
 function fazerLogout() {
   // Avisa o servidor (fecha a sessão do lado de lá); falhar aqui não impede sair.
   if (sessaoAtual && apiOnline) {
@@ -2218,7 +2232,7 @@ async function carregarUsuariosAdmin() {
   const corpo = document.getElementById("admin-usuarios");
   if (!corpo) return;
   if (!apiOnline) {
-    corpo.innerHTML = '<tr><td colspan="6" class="muted-sm">O painel do admin precisa da API online (rode testar.bat ou o back Java).</td></tr>';
+    corpo.innerHTML = '<tr><td colspan="7" class="muted-sm">O painel do admin precisa da API online (rode testar.bat ou o back Java).</td></tr>';
     return;
   }
   try {
@@ -2240,11 +2254,16 @@ async function carregarUsuariosAdmin() {
         <td>${u.telefone || u.emailContato ? escaparHtml(u.telefone || "") + (u.telefone && u.emailContato ? "<br>" : "") + '<span class="muted-sm">' + escaparHtml(u.emailContato || "") + "</span>" : '<span class="muted-sm">—</span>'}</td>
         <td>${u.exclusaoSolicitada ? '<span class="pill-outline" style="border-color:#b91c1c;color:#f87171">exclusão pedida</span>' : u.ativo ? '<span class="pill-green-soft">ativo</span>' : '<span class="muted-sm">inativo</span>'}</td>
         <td>${u.trocarSenha ? "senha temporária" : "—"}</td>
+        <td>${u.novidades === "ACEITO"
+          ? '<span class="pill-green-soft" title="Aceitou receber novidades por e-mail">aceita</span>'
+          : u.novidades === "RECUSADO"
+            ? '<span class="pill-outline" title="Recusou receber novidades">recusou</span>'
+            : '<span class="muted-sm">não escolheu</span>'}</td>
         <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${olho}${acao}</div></td>
       </tr>`;
     }).join("");
   } catch (e) {
-    corpo.innerHTML = '<tr><td colspan="6" class="muted-sm">Não foi possível carregar os usuários.</td></tr>';
+    corpo.innerHTML = '<tr><td colspan="7" class="muted-sm">Não foi possível carregar os usuários.</td></tr>';
   }
 }
 
@@ -2800,20 +2819,28 @@ async function abrirMeusDados() {
     const consentimentoMarketing = (d.consentimentos || []).find((c) => c.finalidade === "MARKETING");
     const marketingAceito = !!(consentimentoMarketing && consentimentoMarketing.aceito);
     const cons = (d.consentimentos || [])
-      .map(
-        (c) => `
+      .map((c) => {
+        const ehMarketing = c.finalidade === "MARKETING";
+        return `
         <div class="drawer-box" style="padding:10px;margin-bottom:8px">
           <div class="card-top-row">
             <div>
               <strong>${rotuloFinalidade(c.finalidade)}</strong><br>
-              <span class="muted-sm">Versão ${c.versao} · aceito em ${c.dataAceite ? new Date(c.dataAceite).toLocaleString("pt-BR") : "-"}${c.dataRevogacao ? " · revogado em " + new Date(c.dataRevogacao).toLocaleString("pt-BR") : ""}</span>
+              <span class="muted-sm">${ehMarketing
+                ? (c.aceito ? "Você aceitou receber novidades" : "Você recusou as novidades")
+                : "Você aceitou os Termos e a Política de Privacidade"} ·
+                versão ${c.versao} · ${new Date(c.dataAceite || c.dataRevogacao || Date.now()).toLocaleDateString("pt-BR")}${c.dataRevogacao ? " · revogado em " + new Date(c.dataRevogacao).toLocaleDateString("pt-BR") : ""}</span>
             </div>
-            ${c.aceito
-              ? `<button class="btn-outline-sm" onclick="revogarConsentimento('${c.finalidade}')">Revogar</button>`
-              : `<span class="pill-outline">${c.dataRevogacao ? "Revogado" : "Não aceito"}</span>`}
+            ${ehMarketing
+              ? (c.aceito
+                  ? `<button class="btn-outline-sm" onclick="decidirMarketing(false)">Recusar novidades</button>`
+                  : `<button class="btn-outline-sm" onclick="decidirMarketing(true)">Aceitar novidades</button>`)
+              : (c.aceito
+                  ? `<button class="btn-outline-sm" onclick="revogarConsentimento('${c.finalidade}')">Revogar</button>`
+                  : `<span class="pill-outline">${c.dataRevogacao ? "Revogado" : "Não aceito"}</span>`)}
           </div>
-        </div>`
-      )
+        </div>`;
+      })
       .join("");
     corpo.innerHTML = `
       <div class="drawer-box" style="padding:12px;margin-bottom:12px">
@@ -2852,20 +2879,18 @@ async function abrirMeusDados() {
       })()}
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
       ${cons || '<p class="muted-sm">Nenhum consentimento registrado.</p>'}
-      <div class="drawer-box" style="padding:10px;margin-bottom:8px">
+      ${consentimentoMarketing ? "" : `<div class="drawer-box" style="padding:10px;margin-bottom:8px">
         <div class="card-top-row">
           <div>
             <strong>Comunicações e novidades por e-mail</strong><br>
-            <span class="muted-sm">${consentimentoMarketing
-              ? (marketingAceito ? "Você aceitou receber novidades." : "Você recusou as novidades por e-mail.")
-              : "Você ainda não fez essa escolha."}</span>
+            <span class="muted-sm">Você ainda não escolheu. Pode aceitar ou recusar quando quiser.</span>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="btn-outline-sm" onclick="decidirMarketing(true)" ${marketingAceito ? "disabled" : ""}>Aceitar</button>
-            <button class="btn-outline-sm" onclick="decidirMarketing(false)" ${consentimentoMarketing && !marketingAceito ? "disabled" : ""}>Recusar</button>
+            <button class="btn-outline-sm" onclick="decidirMarketing(true)">Aceitar</button>
+            <button class="btn-outline-sm" onclick="decidirMarketing(false)">Recusar</button>
           </div>
         </div>
-      </div>
+      </div>`}
       <h4 style="margin:16px 0 8px">Seus direitos</h4>
       <p class="muted-sm" style="margin:0 0 10px">
         Você pode acessar, corrigir (pelo currículo), portar e eliminar os seus dados a qualquer momento.
