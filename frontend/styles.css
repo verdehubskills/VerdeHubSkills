@@ -1788,3 +1788,72 @@ tr.top-row td {
   .profile-switcher .online-pulse { display: none; }
   .btn-header { padding: 5px 8px; font-size: 11px; }
 }
+
+/* ============================================================
+   RESPONSIVO GERAL (celular, tablet, notebook pequeno)
+   ============================================================ */
+html, body { max-width: 100%; overflow-x: hidden; }
+
+/* Tabelas nunca estouram a tela: rolam dentro do próprio card */
+.table-wrap, .card > div[style*="overflow-x"] { max-width: 100%; overflow-x: auto; }
+.table { min-width: 640px; }
+
+/* Modal e drawers cabem na tela do celular */
+.modal-box {
+  width: min(100%, 720px);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.modal { padding: 12px; }
+img { max-width: 100%; height: auto; }
+
+@media (max-width: 900px) {
+  .grid-2,
+  .grid-3,
+  .kpi-4-grid,
+  .form-grid-2,
+  .kanban-3,
+  .talento-layout,
+  .arena-split,
+  .vagas-cards-grid,
+  .split-2-grid,
+  .hero-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .page-header-row,
+  .card-top-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .page-header-row h1 { font-size: 24px; }
+  .rtab-bar, .rtabs { flex-wrap: wrap; }
+  .card, .surface-card { padding: 16px; }
+}
+
+@media (max-width: 720px) {
+  /* barra de cima vira duas linhas em vez de cortar botões */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .topbar .brand span.brand-text { font-size: 15px; }
+  .topbar-actions { flex-wrap: wrap; gap: 6px; width: 100%; justify-content: flex-end; }
+  .profile-meta { display: flex !important; max-width: 120px; }
+  .btn-header { padding: 6px 10px; font-size: 12px; }
+  .mainnav { display: none; }
+  main { padding: 14px !important; }
+  .rodape-legal { padding: 16px; gap: 10px; }
+  .rodape-legal .muted-sm { margin-left: 0; }
+  .table { min-width: 520px; }
+  .modal-box { width: 100%; border-radius: 14px; }
+}
+
+@media (max-width: 480px) {
+  .kpi-4-grid { grid-template-columns: 1fr; }
+  h1 { font-size: 21px; }
+  h2 { font-size: 18px; }
+  .btn-primary-sm, .btn-outline-sm { width: 100%; justify-content: center; }
+  .card-top-row .btn-outline-sm { width: auto; }
+  .profile-meta { max-width: 90px; }
+}

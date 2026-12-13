@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="stylesheet" href="styles.css?v=31" />
 </head>
 <body>
   <div class="ambient-glow glow-top-right" aria-hidden="true"></div>
@@ -816,6 +816,22 @@
           <p class="muted-sm">Carregando…</p>
         </div>
       </div>
+
+      <!-- Perfis já aprovados: consulta dos dados salvos, sem mexer na fila -->
+      <div class="card" style="margin-top:18px">
+        <div class="card-top-row">
+          <div>
+            <h3 style="margin:0">Perfis aprovados</h3>
+            <p class="muted-sm" style="margin:4px 0 0">
+              Quem já passou pela conferência. Abra os dados completos (contato, endereço, currículo e foto)
+              de qualquer talento aprovado.
+            </p>
+          </div>
+        </div>
+        <div id="admin-aprovados" style="margin-top:14px">
+          <p class="muted-sm">Carregando…</p>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -866,6 +882,7 @@
               <button type="button" class="btn-outline-sm hidden" id="cur-foto-remover" onclick="removerFotoPerfil()">Remover foto</button>
             </div>
             <p class="muted-sm" style="margin:6px 0 0">Envie a imagem do seu computador (JPG, PNG ou WEBP, até 2 MB). Ela fica guardada aqui na plataforma — não precisa de link.</p>
+            <p id="cur-foto-aviso" class="muted-sm hidden" style="margin:6px 0 0;color:#f87171"></p>
           </div>
         </div>
 
@@ -1043,7 +1060,7 @@
     </div>
   </footer>
 
-  <script src="app.js?v=30"></script>
+  <script src="app.js?v=31"></script>
 
   <footer class="rodape-legal">
     <span>© VerdeHubSkills</span>

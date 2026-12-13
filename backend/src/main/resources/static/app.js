@@ -2201,10 +2201,14 @@ async function criarRecrutadorAdmin(event) {
 }
 
 /** Abre a foto em tamanho grande, sem sair da plataforma. */
-function verFotoModal(nome) {
-  const foto = window.__fotoModeracao || "";
+const FOTOS_MODERACAO = {};
+
+function verFotoModal(nome, talentoId) {
+  const foto = (talentoId != null ? FOTOS_MODERACAO[talentoId] : "") || window.__fotoModeracao || "";
   if (!foto) {
-    mostrarToast("Esta foto não pôde ser carregada.");
+    abrirModal(`<h3 style="margin:0 0 8px">${escaparHtml(nome || "Foto do perfil")}</h3>
+      <p class="muted-sm">Este talento ainda não enviou foto de perfil. Peça a ele para enviar em
+      <strong>Meus dados → Foto de perfil</strong>.</p>`);
     return;
   }
   abrirModal(`<h3 style="margin:0 0 10px">${escaparHtml(nome || "Foto do perfil")}</h3>
@@ -2260,13 +2264,16 @@ async function carregarModeracaoAdmin() {
   try {
     const resp = await apiFetch("/api/moderacao/perfis");
     if (!resp.ok) throw new Error("falha");
-    const lista = await resp.json();
+    const todos = await resp.json();
+    const lista = todos.filter((p) => p.statusModeracao !== "APROVADO");
+    renderPerfisAprovadosAdmin(todos.filter((p) => p.statusModeracao === "APROVADO"));
     if (!lista.length) {
       caixa.innerHTML = '<p class="muted-sm">Nenhum perfil aguardando conferência.</p>';
       return;
     }
     caixa.innerHTML = lista.map((p) => {
       const cur = p.curriculo || {};
+      FOTOS_MODERACAO[p.id] = p.fotoUrl || "";
       const foto = p.fotoUrl
         ? `<img src="${escaparHtml(p.fotoUrl)}" alt="Foto do perfil" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid #334155" onerror="this.style.display='none'" />`
         : '<div class="avatar-circle" style="width:64px;height:64px;font-size:20px">' + escaparHtml((p.nome || "T")[0] || "T") + "</div>";
@@ -2294,7 +2301,7 @@ async function carregarModeracaoAdmin() {
               <button class="btn-primary-sm" onclick="moderarPerfil(${p.id}, 'APROVADO')">Aprovar</button>
               <button class="btn-outline-sm" onclick="bloquearPerfil(${p.id})">Bloquear</button>
               <button class="btn-outline-sm" onclick="verPerfilModeracao(${p.id})">Ver perfil completo</button>
-              ${p.fotoUrl ? `<button type="button" class="btn-outline-sm" onclick="verFotoModal('${escaparHtml(p.nome || "")}')">Ver foto</button>` : ""}
+              ${p.fotoUrl ? `<button type="button" class="btn-outline-sm" onclick="verFotoModal('${escaparHtml(p.nome || "")}', ${p.id})">Ver foto</button>` : ""}
             </div>
           </div>
         </div>
@@ -2303,6 +2310,34 @@ async function carregarModeracaoAdmin() {
   } catch (_) {
     caixa.innerHTML = '<p class="muted-sm">Não foi possível carregar a fila de perfis.</p>';
   }
+}
+
+/** Perfis já aprovados: o admin consulta os dados salvos quando quiser. */
+function renderPerfisAprovadosAdmin(lista) {
+  const caixa = document.getElementById("admin-aprovados");
+  if (!caixa) return;
+  if (!lista.length) {
+    caixa.innerHTML = '<p class="muted-sm">Nenhum perfil aprovado ainda.</p>';
+    return;
+  }
+  caixa.innerHTML = lista.map((p) => {
+    FOTOS_MODERACAO[p.id] = p.fotoUrl || "";
+    return `
+    <div class="surface-card" style="margin-bottom:10px;padding:12px">
+      <div class="card-top-row">
+        <div style="min-width:0">
+          <strong>${escaparHtml(p.nome || "Sem nome")}</strong> · <span class="muted-sm">${escaparHtml(p.codigoAnonimo || "")}</span>
+          <br><span class="muted-sm">${escaparHtml(p.email || "sem e-mail")}${p.municipio ? " · " + escaparHtml(p.municipio) : ""}</span>
+        </div>
+        ${seloModeracao(p.statusModeracao)}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn-outline-sm" onclick="verPerfilModeracao(${p.id})">Ver dados completos</button>
+        ${p.fotoUrl ? `<button class="btn-outline-sm" onclick="verFotoModal('${escaparHtml(p.nome || "")}', ${p.id})">Ver foto</button>` : ""}
+        <button class="btn-outline-sm" onclick="moderarPerfil(${p.id}, 'BLOQUEADO', 'Revisão do administrador')">Bloquear</button>
+      </div>
+    </div>`;
+  }).join("");
 }
 
 /** O admin precisa ver TUDO antes de aprovar: dados, endereço, currículo, foto e competências. */
@@ -2476,21 +2511,34 @@ async function buscarCep(valor) {
 /** Lê a imagem escolhida no computador e guarda como foto do perfil (sem site externo). */
 function escolherFotoPerfil(input) {
   const campo = input || document.getElementById("cur-foto-arquivo");
+  const aviso = document.getElementById("cur-foto-aviso");
+  if (aviso) { aviso.textContent = ""; aviso.classList.add("hidden"); }
   const arquivo = campo && campo.files && campo.files[0];
   if (!arquivo) {
-    mostrarToast("Nenhum arquivo escolhido. Clique em Escolher arquivo e selecione a imagem.");
+    // O navegador não entrega o arquivo quando ele é grande demais ou o campo foi limpo.
+    mostrarToast("Nenhum arquivo escolhido. Clique em Escolher arquivo e selecione uma imagem de até 2 MB.");
+    if (aviso) {
+      aviso.textContent = "Nenhuma imagem foi escolhida. Se o arquivo tem mais de 2 MB, reduza e tente de novo.";
+      aviso.classList.remove("hidden");
+    }
     return;
   }
   const nome = (arquivo.name || "").toLowerCase();
   const tipoOk = /^image\/(png|jpe?g|webp)$/.test(arquivo.type || "") || /\.(png|jpe?g|webp)$/.test(nome);
   if (!tipoOk) {
     mostrarToast("Formato não aceito: " + (arquivo.name || "arquivo") + ". Use JPG, PNG ou WEBP.");
+    if (aviso) { aviso.textContent = "Formato não aceito. Use JPG, PNG ou WEBP."; aviso.classList.remove("hidden"); }
     if (campo) campo.value = "";
     return;
   }
   if (arquivo.size > 2 * 1024 * 1024) {
     const mb = (arquivo.size / (1024 * 1024)).toFixed(1).replace(".", ",");
-    mostrarToast("A imagem tem " + mb + " MB e o limite é 2 MB. Escolha uma imagem menor.");
+    mostrarToast("A imagem tem " + mb + " MB e não foi enviada: o limite é 2 MB. Escolha uma imagem menor.");
+    const aviso = document.getElementById("cur-foto-aviso");
+    if (aviso) {
+      aviso.textContent = "Não foi possível usar esta imagem: " + mb + " MB (limite 2 MB).";
+      aviso.classList.remove("hidden");
+    }
     if (campo) campo.value = "";
     return;
   }
@@ -2575,8 +2623,23 @@ async function salvarCurriculo(event) {
         sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
       } catch (_) {}
     }
+    // O que acabou de ser digitado fica guardado: Meus dados abre preenchido mesmo sem rede.
+    PERFIL_PROPRIO.telefone = corpo.telefone;
+    PERFIL_PROPRIO.cep = corpo.cep;
+    PERFIL_PROPRIO.logradouro = corpo.logradouro;
+    PERFIL_PROPRIO.numero = corpo.numero;
+    PERFIL_PROPRIO.complemento = corpo.complemento;
+    PERFIL_PROPRIO.bairro = corpo.bairro;
+    PERFIL_PROPRIO.estado = corpo.estado;
+    PERFIL_PROPRIO.dataNascimento = corpo.dataNascimento;
+    PERFIL_PROPRIO.genero = corpo.genero;
+    PERFIL_PROPRIO.disponibilidade = corpo.disponibilidade;
+    PERFIL_PROPRIO.areaProfissional = corpo.areaProfissional;
+    PERFIL_PROPRIO.email = corpo.email || PERFIL_PROPRIO.email;
+    try { sessionStorage.setItem("vhs_perfil", JSON.stringify(PERFIL_PROPRIO)); } catch (_) {}
     fecharModalCurriculo();
     aplicarFotoNoAvatar();
+    abrirMeusDados();
     aplicarEstadoSessaoNaUI();
     atualizarPainelNovoTalento();
     mostrarToast("Perfil salvo na sua conta.");
@@ -2669,7 +2732,7 @@ async function abrirMeusDados() {
       <h4 style="margin:4px 0 8px">Dados do meu perfil</h4>
       ${(() => {
         const p = d.perfil || {};
-        const linha = (rotulo, valor) => `<div style="display:flex;gap:8px;padding:2px 0"><span class="muted-sm" style="min-width:130px">${rotulo}</span><span>${escaparHtml(valor || "—")}</span></div>`;
+        const linha = linhaDado;
         const cur = d.curriculo || {};
         return `
         <div class="drawer-box" style="padding:12px;margin-bottom:12px">
@@ -2715,9 +2778,34 @@ async function abrirMeusDados() {
       <p class="muted-sm" style="margin-top:10px">Encarregado de dados (DPO): dpo@verdehubskills.com.br</p>
     `;
   } catch (e) {
-    corpo.innerHTML = `<p class="muted-sm">${escaparHtml(e.message || "Não foi possível carregar os seus dados agora.")}</p>
-      <button class="btn-outline-sm" onclick="abrirMeusDados()">Tentar de novo</button>`;
+    // A API falhou: mostra o que o próprio titular já guardou nesta sessão, em vez de tudo vazio.
+    const local = perfilLocalDoTalento();
+    corpo.innerHTML = `
+      <p class="muted-sm" style="margin:0 0 10px">Não foi possível falar com o servidor agora: abaixo estão os
+      dados guardados nesta sessão. <button class="btn-outline-sm" onclick="abrirMeusDados()">Tentar de novo</button></p>
+      <div class="drawer-box" style="padding:12px">
+        ${linhaDado("Nome", local.nome)}
+        ${linhaDado("E-mail", local.email)}
+        ${linhaDado("Telefone", local.telefone)}
+        ${linhaDado("Cidade / UF", [local.municipio, local.estado].filter(Boolean).join(" / "))}
+        ${linhaDado("Título profissional", local.curriculo && local.curriculo.tituloProfissional)}
+        ${linhaDado("Resumo", local.curriculo && local.curriculo.resumo)}
+      </div>`;
   }
+}
+
+/** O que está guardado no navegador para o talento logado (usado quando a API não responde). */
+function perfilLocalDoTalento() {
+  try {
+    const bruto = sessionStorage.getItem("vhs_perfil") || localStorage.getItem("vhs_perfil");
+    return bruto ? JSON.parse(bruto) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function linhaDado(rotulo, valor) {
+  return `<div style="display:flex;gap:8px;padding:2px 0"><span class="muted-sm" style="min-width:130px">${rotulo}</span><span>${escaparHtml(valor || "—")}</span></div>`;
 }
 
 function fecharMeusDados() {
