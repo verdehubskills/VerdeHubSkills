@@ -378,7 +378,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
 
     def _exigir_troca_de_senha(self, caminho):
         """Senha temporária: só troca de senha (e /me, /logout) até o usuário trocar."""
-        liberadas = ("/api/auth/trocar-senha", "/api/auth/me", "/api/auth/logout")
+        liberadas = ("/api/auth/trocar-senha", "/api/auth/me", "/api/auth/eu", "/api/auth/logout")
         if any(caminho.startswith(x) for x in liberadas):
             return False
         quem = self._quem()
@@ -854,6 +854,9 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             auth_mock.registrar_consentimento(quem["usuarioId"], auth_mock.FINALIDADE_MARKETING, aceito=aceito)
             auth_mock.auditar(quem["usuarioId"], "ESCOLHA_MARKETING", "aceito" if aceito else "recusado")
             return self._send_json({"sucesso": True, "aceito": aceito})
+
+        if self.path == "/api/auth/logout":
+            return self._send_json({"mensagem": "Sessão encerrada."})
 
         if self.path == "/api/auth/trocar-senha":
             quem = self._exigir()

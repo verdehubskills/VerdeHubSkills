@@ -38,6 +38,16 @@ public class AuthController {
         return ResponseEntity.ok(authService.trocarSenha(quem, req));
     }
 
+    /**
+     * Encerra a sessão no cliente. O token JWT é stateless (sem sessão no servidor),
+     * então o servidor só confirma; a lista de tokens revogados fica como evolução
+     * futura, se o projeto precisar de logout forçado.
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout() {
+        return ResponseEntity.ok(Map.of("mensagem", "Sessão encerrada."));
+    }
+
     @GetMapping("/eu")
     public ResponseEntity<Map<String, Object>> eu(@AuthenticationPrincipal UsuarioAutenticado quem) {
         return ResponseEntity.ok(Map.of(

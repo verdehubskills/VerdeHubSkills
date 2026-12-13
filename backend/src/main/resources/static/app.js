@@ -1059,6 +1059,10 @@ async function processarTrocaSenha(event) {
 }
 
 function fazerLogout() {
+  // Avisa o servidor (fecha a sessão do lado de lá); falhar aqui não impede sair.
+  if (sessaoAtual && apiOnline) {
+    apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  }
   sessaoAtual = null;
   try { sessionStorage.removeItem("vhs_perfil"); } catch (_) {}
   for (const k of Object.keys(PERFIL_PROPRIO)) delete PERFIL_PROPRIO[k];
