@@ -181,6 +181,37 @@ public class AuthService {
         return paraAdminDTO(usuarioRepository.save(alvo));
     }
 
+    /**
+     * O titular pediu a exclusão: os dados pessoais já foram anonimizados e o acesso é encerrado,
+     * mas a conta continua listada para o admin concluir a eliminação definitiva.
+     */
+    @Transactional
+    public void registrarPedidoDeExclusao(Integer usuarioId) {
+        usuarioRepository.findById(usuarioId).ifPresent(u -> {
+            u.setAtivo(Boolean.FALSE);
+            u.setExclusaoSolicitada(Boolean.TRUE);
+            u.setSenhaHash("");
+            usuarioRepository.save(u);
+        });
+    }
+
+    /** Admin conclui a eliminação: a conta sai da plataforma de vez. */
+    @Transactional
+    public void eliminarDefinitivamente(UsuarioAutenticado quem, Integer usuarioId) {
+        exigirAdmin(quem);
+        Usuario alvo = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: " + usuarioId));
+        if (Usuario.PAPEL_ADMIN.equals(alvo.getPapel())) {
+            throw new AcessoNegadoException("A conta de administrador não pode ser eliminada.");
+        }
+        if (!Boolean.TRUE.equals(alvo.getExclusaoSolicitada())) {
+            throw new IllegalArgumentException("O titular ainda não pediu a exclusão desta conta.");
+        }
+        Integer talentoId = alvo.getTalentoId();
+        usuarioRepository.delete(alvo);
+        if (talentoId != null) talentoRepository.deleteById(talentoId);
+    }
+
     // ------------------------------------------------------ troca de senha
 
     @Transactional
@@ -275,7 +306,8 @@ public class AuthService {
                 u.getTalentoId(), u.getRecrutadorId(), empresa,
                 rec == null ? null : rec.getResponsavel(),
                 rec == null ? null : rec.getEmailContato(),
-                rec == null ? null : rec.getTelefone());
+                rec == null ? null : rec.getTelefone(),
+                Boolean.TRUE.equals(u.getExclusaoSolicitada()));
     }
 
     private static String limpar(String valor) {

@@ -177,3 +177,6 @@ CREATE TABLE IF NOT EXISTS auditoria_tratamento (
 CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria_tratamento (usuario_id);
 
 COMMIT;
+
+-- LGPD: o titular pediu exclusão; a conta fica inativa até o admin concluir.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS exclusao_solicitada BOOLEAN DEFAULT FALSE;

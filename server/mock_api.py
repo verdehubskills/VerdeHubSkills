@@ -363,6 +363,29 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             auth_mock.auditar(quem["usuarioId"], "ALTERACAO_DADOS", "titular atualizou o perfil")
             return self._send_json(salvar_perfil(quem["talentoId"], body))
 
+        if self.path.startswith("/api/admin/usuarios/") and self.path.endswith("/eliminar"):
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                uid = int(self.path.split("/")[4])
+            except (ValueError, IndexError):
+                return self._send_json({"erro": "ID inválido"}, 400)
+            alvo = auth_mock.usuario_por_id(uid)
+            if not alvo:
+                return self._send_json({"erro": "Usuário não encontrado."}, 404)
+            if alvo["papel"] == auth_mock.PAPEL_ADMIN:
+                return self._send_json({"erro": "A conta de administrador não pode ser eliminada."}, 403)
+            if not alvo.get("exclusao_solicitada"):
+                return self._send_json({"erro": "O titular ainda não pediu a exclusão desta conta."}, 409)
+            tid = alvo.get("talento_id")
+            auth_mock.auditar(quem["usuarioId"], "ELIMINACAO_DEFINITIVA",
+                              "admin concluiu a exclusao do usuario " + str(uid))
+            auth_mock.USUARIOS.remove(alvo)
+            if tid:
+                PERFIS.pop(tid, None)
+            return self._send_json({"sucesso": True, "mensagem": "Conta eliminada definitivamente."})
+
         if self.path.startswith("/api/moderacao/perfis/"):
             if self.command == "PATCH":
                 return self.do_PATCH_moderacao(body)
@@ -454,12 +477,15 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                     alvo["email"] = "anonimizado@verdehubskills.invalid"
                     alvo["municipio"] = "Não informado"
                     alvo["ficticio"] = False
+                # Fica na lista do admin até ele concluir a eliminação definitiva.
                 PERFIS.setdefault(tid, {})["anonimizado"] = True
             auth_mock.auditar(usuario["id"], "EXCLUSAO_CONTA",
-                              "titular pediu exclusao; dados pessoais anonimizados e login apagado")
-            auth_mock.USUARIOS.remove(usuario)
+                              "titular pediu exclusao; dados pessoais anonimizados e acesso desativado")
+            usuario["ativo"] = False
+            usuario["exclusao_solicitada"] = True
+            usuario["senha_hash"] = ""   # não consegue mais entrar
             return self._send_json({"sucesso": True,
-                                    "mensagem": "Seus dados pessoais foram anonimizados e o acesso foi excluído."})
+                                    "mensagem": "Seus dados pessoais foram anonimizados e o acesso encerrado. A conta permanece registrada para o administrador concluir a eliminação."})
         return self._send_json({"erro": "Endpoint não encontrado"}, 404)
 
     def do_GET(self):
@@ -479,7 +505,11 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             quem = self._exigir([auth_mock.PAPEL_ADMIN])
             if not quem:
                 return
-            return self._send_json(auth_mock.listar_usuarios())
+            lista = auth_mock.listar_usuarios()
+            for u in lista:
+                reg = auth_mock.usuario_por_id(u["id"]) or {}
+                u["exclusaoSolicitada"] = bool(reg.get("exclusao_solicitada"))
+            return self._send_json(lista)
 
         if parsed.path.startswith("/api/talentos/"):
             try:
@@ -549,10 +579,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "competencias": [f"{c['nome']} ({c['proficiencia']}%)" for c in (completo.get("competencias") or [])],
                 "trilhasConcluidas": completo.get("trilhasConcluidas") or [],
                 "curriculo": completo.get("curriculo") or {},
-                "perfil": {k: completo.get(k) for k in (
-                    "nome", "email", "telefone", "dataNascimento", "genero", "cep", "logradouro",
-                    "numero", "complemento", "bairro", "municipio", "estado", "disponibilidade",
-                    "areaProfissional", "statusModeracao", "motivoModeracao", "percentualCurriculo")},
+                "perfil": completo,
                 "consentimentos": [
                     {"finalidade": c["finalidade"], "versao": c["versao"], "aceito": c["aceito"],
                      "dataAceite": c["data_aceite"], "dataRevogacao": c["data_revogacao"]}
@@ -623,13 +650,25 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"erro": "E-mail ou senha inválidos."}, 401)
             if not usuario["ativo"]:
                 return self._send_json({"erro": "Conta desativada. Fale com o administrador da plataforma."}, 401)
-            return self._send_json(auth_mock.resposta_login(usuario))
+            resp = auth_mock.resposta_login(usuario)
+            if usuario.get("talento_id"):
+                p = perfil_completo(usuario["talento_id"])
+                resp.update({"nome": p["nome"] or resp["nome"], "municipio": p["municipio"] or resp["municipio"],
+                             "codigo": p["codigoAnonimo"] or resp["codigo"], "estado": p["estado"],
+                             "fotoUrl": p["fotoUrl"], "email": p["email"] or resp["email"]})
+            return self._send_json(resp)
 
         if self.path == "/api/auth/cadastro":
             usuario, erro = auth_mock.cadastrar_talento(body, PROXIMO_CODIGO)
             if erro:
                 return self._send_json(erro[1], erro[0])
-            return self._send_json(auth_mock.resposta_login(usuario), 201)
+            resp = auth_mock.resposta_login(usuario)
+            if usuario.get("talento_id"):
+                p = perfil_completo(usuario["talento_id"])
+                resp.update({"nome": p["nome"] or resp["nome"], "municipio": p["municipio"] or resp["municipio"],
+                             "codigo": p["codigoAnonimo"] or resp["codigo"], "estado": p["estado"],
+                             "fotoUrl": p["fotoUrl"], "email": p["email"] or resp["email"]})
+            return self._send_json(resp, 201)
 
         if self.path == "/api/auth/trocar-senha":
             quem = self._exigir()

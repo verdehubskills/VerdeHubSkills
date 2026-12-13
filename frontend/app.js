@@ -647,6 +647,8 @@ async function cadastrarTalentoNoServidor(nome, email, senha, municipio, aceiteT
 /** Guarda a resposta do servidor no formato que as telas já usam. */
 function abrirSessaoComResposta(dados) {
   sessaoAtual = {
+    estado: dados.estado || "RS",
+    fotoUrl: dados.fotoUrl || "",
     usuario: dados.email,
     usuarioId: dados.usuarioId,
     role: papelParaTela(dados.papel),
@@ -717,6 +719,7 @@ async function carregarPerfilDoTalentoLogado() {
     const resp = await apiFetch("/api/talentos/" + sessaoAtual.talentoId);
     if (!resp.ok) return;
     const p = await resp.json();
+    try { sessionStorage.setItem("vhs_perfil", JSON.stringify(p)); } catch (_) {}
     Object.assign(PERFIL_PROPRIO, {
       codigo: p.codigo || PERFIL_PROPRIO.codigo,
       nome: p.nome || PERFIL_PROPRIO.nome,
@@ -1036,6 +1039,7 @@ async function processarTrocaSenha(event) {
 
 function fazerLogout() {
   sessaoAtual = null;
+  try { sessionStorage.removeItem("vhs_perfil"); } catch (_) {}
   for (const k of Object.keys(PERFIL_PROPRIO)) delete PERFIL_PROPRIO[k];
   const caixaNovo = document.getElementById("boas-vindas-novo");
   if (caixaNovo) caixaNovo.classList.add("hidden");
@@ -1421,6 +1425,8 @@ function renderVagasTalento() {
   const el = document.getElementById("vagas-talento");
   if (!el) return;
   const ativo = obterTalentoAtivo();
+  // Conta nova não tem competência nem trilha: aderência é 0% de verdade, sem ruído.
+  const temDados = (ativo && (ativo.competencias || []).length > 0) || (ativo && (ativo.trilhasIds || []).length > 0);
 
   const listaVagasPainel = (estadoSelecionadoTalento !== "TODOS"
     ? DATA.vagas.filter((v) => !v.estado || v.estado === estadoSelecionadoTalento)
@@ -1448,8 +1454,8 @@ function renderVagasTalento() {
           </div>
           <div class="job-match-right">
             <div class="match-pill-box">
-              <strong>${fmtPct(pct)}%</strong>
-              <span>ADERÊNCIA À VAGA</span>
+              <strong>${temDados ? fmtPct(pct) + "%" : "—"}</strong>
+              <span>${temDados ? "ADERÊNCIA À VAGA" : "SEM COMPETÊNCIA VALIDADA"}</span>
             </div>
             <button class="btn-primary-sm" onclick="verVagaModal(${v.id})">Ver Detalhes</button>
           </div>
@@ -2094,12 +2100,14 @@ async function carregarUsuariosAdmin() {
     corpo.innerHTML = lista.map((u) => {
       const acao = u.papel === "ADMIN" && u.id === (sessaoAtual && sessaoAtual.usuarioId)
         ? '<span class="muted-sm">sua conta</span>'
-        : `<button class="btn-outline-sm" onclick="alternarAtivoUsuario(${u.id}, ${u.ativo ? "false" : "true"})">${u.ativo ? "Desativar" : "Ativar"}</button>`;
+        : (u.exclusaoSolicitada
+            ? `<button class="btn-outline-sm" style="border-color:#b91c1c;color:#f87171" onclick="eliminarContaAdmin(${u.id})">Eliminar definitivamente</button>`
+            : `<button class="btn-outline-sm" onclick="alternarAtivoUsuario(${u.id}, ${u.ativo ? "false" : "true"})">${u.ativo ? "Desativar" : "Ativar"}</button>`);
       return `<tr>
         <td><strong>${escaparHtml(u.nomeExibicao || u.email)}</strong><br><span class="muted-sm">${escaparHtml(u.email)}</span></td>
         <td>${escaparHtml(u.papel)}${u.empresa ? '<br><span class="muted-sm">' + escaparHtml(u.empresa) + "</span>" : ""}</td>
         <td>${u.telefone || u.emailContato ? escaparHtml(u.telefone || "") + (u.telefone && u.emailContato ? "<br>" : "") + '<span class="muted-sm">' + escaparHtml(u.emailContato || "") + "</span>" : '<span class="muted-sm">—</span>'}</td>
-        <td>${u.ativo ? '<span class="pill-green-soft">ativo</span>' : '<span class="muted-sm">inativo</span>'}</td>
+        <td>${u.exclusaoSolicitada ? '<span class="pill-outline" style="border-color:#b91c1c;color:#f87171">exclusão pedida</span>' : u.ativo ? '<span class="pill-green-soft">ativo</span>' : '<span class="muted-sm">inativo</span>'}</td>
         <td>${u.trocarSenha ? "senha temporária" : "—"}</td>
         <td>${acao}</td>
       </tr>`;
@@ -2149,6 +2157,20 @@ async function criarRecrutadorAdmin(event) {
     carregarUsuariosAdmin();
   } catch (e) {
     if (saida) saida.innerHTML = `<span style="color:#f87171">${escaparHtml(e.message)}</span>`;
+  }
+}
+
+/** Admin conclui a eliminação que o titular pediu (a conta fica listada até aqui). */
+async function eliminarContaAdmin(usuarioId) {
+  if (!window.confirm("Eliminar esta conta definitivamente? Os dados anonimizados serão apagados.")) return;
+  try {
+    const resp = await apiFetch(`/api/admin/usuarios/${usuarioId}/eliminar`, { method: "PATCH" });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(d.erro || "Não foi possível eliminar a conta.");
+    mostrarToast("Conta eliminada definitivamente.");
+    carregarUsuariosAdmin();
+  } catch (e) {
+    mostrarToast(e.message);
   }
 }
 
@@ -2401,8 +2423,11 @@ async function buscarCep(valor) {
 
 /** Lê a imagem escolhida no computador e guarda como foto do perfil (sem site externo). */
 function escolherFotoPerfil(input) {
-  const arquivo = input.files && input.files[0];
-  if (!arquivo) return;
+  const arquivo = (input && input.files && input.files[0]) || document.getElementById("cur-foto-arquivo")?.files?.[0];
+  if (!arquivo) {
+    mostrarToast("Nenhum arquivo selecionado. Clique em Escolher arquivo e selecione a imagem.");
+    return;
+  }
   if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) {
     mostrarToast("Envie uma imagem JPG, PNG ou WEBP.");
     input.value = "";
@@ -2863,7 +2888,7 @@ async function explicarMatchIA() {
     DATA.trilhas.find((tr) => !concluidas.includes(tr.id) && (vaga.trilhasRelacionadas || []).includes(tr.id)) ||
     DATA.trilhas.find((tr) => !concluidas.includes(tr.id));
   let texto = `Você combina com "${vaga.titulo}" (${aderenciaVaga(ativo, vaga)}% de aderência) porque validou ${comps.join(", ")} e concluiu ${concluidas.length} trilhas. Próxima trilha adaptativa recomendada: ${proxima ? proxima.titulo : "—"}, para fortalecer as competências que a vaga pede.`;
-  let fonte = "critérios";
+  let fonte = "roteiro da plataforma";
   if (apiOnline) {
     try {
       const resp = await apiFetch("/api/explicar-match", {
@@ -2901,6 +2926,8 @@ function mostrarCertificado() {
      <p class="muted-sm">A empresa escaneia o QR e confere código, competências, entregas e aprovação do mentor, mesmo fora da plataforma.</p></div>`;
 }
 
+let FONTE_ENTREVISTA = "critérios da plataforma";
+
 async function entrevistaSimuladaIA() {
   const vaga = vagaQueMaisCombina();
   let perguntas = [
@@ -2919,11 +2946,12 @@ async function entrevistaSimuladaIA() {
       if (resp.ok) {
         const d = await resp.json();
         perguntas = d.perguntas || perguntas;
-        fonte = d.fonte || fonte;
+        fonte = d.fonte === "Gemini" ? "IA Gemini" : "roteiro da plataforma";
+        FONTE_ENTREVISTA = d.fonte === "Gemini" ? "IA Gemini" : "critérios da plataforma";
       }
     } catch (_) {}
   }
-  document.getElementById("entrevista-resultado").innerHTML = `<div class="drawer-box"><strong>Entrevista simulada com IA (${fonte}) — ${vaga.titulo}</strong>
+  document.getElementById("entrevista-resultado").innerHTML = `<div class="drawer-box"><strong>Entrevista simulada — ${fonte}</strong><br><span class="muted-sm">Vaga: ${vaga.titulo}</span>
      <ol class="compact-steps" style="margin-top:8px">${perguntas.map((q) => `<li>${q}</li>`).join("")}</ol>
      <textarea id="entrevista-resposta" rows="3" placeholder="Escreva sua resposta para a primeira pergunta..." style="width:100%;margin-top:8px"></textarea>
      <button class="btn-primary-sm" style="margin-top:8px" onclick="avaliarRespostaEntrevista()">Avaliar minha resposta</button>
@@ -2931,7 +2959,12 @@ async function entrevistaSimuladaIA() {
 }
 
 function avaliarRespostaEntrevista() {
-  const texto = document.getElementById("entrevista-resposta")?.value || "";
+  const texto = (document.getElementById("entrevista-resposta")?.value || "").trim();
+  if (texto.length < 20) {
+    document.getElementById("entrevista-feedback").innerHTML =
+      '<p class="muted-sm">Escreva sua resposta na caixa acima para receber a devolutiva.</p>';
+    return;
+  }
   const temMetrica = /\d/.test(texto);
   const palavras = texto.toLowerCase().match(/[a-zà-ÿ]{3,}/g) || [];
   const comVogal = palavras.filter((p) => /[aeiouáéíóú]/.test(p)).length;
@@ -2945,7 +2978,8 @@ function avaliarRespostaEntrevista() {
       : temMetrica
         ? "Boa resposta: tem contexto e métrica. Feche ligando a entrega à vaga."
         : "Boa estrutura, mas faltou métrica numérica para comprovar o resultado.";
-  document.getElementById("entrevista-feedback").innerHTML = `<p class="muted-sm">🤖 Feedback da IA: ${feedback}</p>`;
+  document.getElementById("entrevista-feedback").innerHTML =
+    `<p class="muted-sm">Devolutiva (${FONTE_ENTREVISTA}): ${feedback}</p>`;
 }
 
 function publicarDesafioReal() {

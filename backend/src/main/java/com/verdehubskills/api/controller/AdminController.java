@@ -43,6 +43,13 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.criarRecrutador(quem, req));
     }
 
+    @PatchMapping("/usuarios/{id}/eliminar")
+    public ResponseEntity<Map<String, Object>> eliminar(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                        @PathVariable Integer id) {
+        authService.eliminarDefinitivamente(quem, id);
+        return ResponseEntity.ok(Map.of("sucesso", true, "mensagem", "Conta eliminada definitivamente."));
+    }
+
     @PatchMapping("/usuarios/{id}")
     public ResponseEntity<UsuarioAdminDTO> definirAtivo(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                         @PathVariable Integer id,

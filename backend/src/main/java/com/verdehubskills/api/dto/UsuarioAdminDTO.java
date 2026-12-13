@@ -14,5 +14,6 @@ public record UsuarioAdminDTO(
         String empresa,
         String responsavel,
         String emailContato,
-        String telefone
+        String telefone,
+        boolean exclusaoSolicitada
 ) {}

@@ -53,6 +53,13 @@ public class Usuario {
     public void setEmail(String email) { this.email = email; }
     public String getSenhaHash() { return senhaHash; }
     public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
+    /** Titular pediu a exclusão (LGPD): a conta fica inativa e listada até o admin concluir. */
+    @Column(name = "exclusao_solicitada")
+    private Boolean exclusaoSolicitada = Boolean.FALSE;
+
+    public Boolean getExclusaoSolicitada() { return exclusaoSolicitada; }
+    public void setExclusaoSolicitada(Boolean exclusaoSolicitada) { this.exclusaoSolicitada = exclusaoSolicitada; }
+
     public String getPapel() { return papel; }
     public void setPapel(String papel) { this.papel = papel; }
     public Boolean getAtivo() { return ativo; }

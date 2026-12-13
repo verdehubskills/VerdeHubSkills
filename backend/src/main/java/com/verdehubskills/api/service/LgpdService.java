@@ -147,13 +147,17 @@ public class LgpdService {
         }
 
         consentimentoService.auditar(usuario.getId(), "EXCLUSAO_CONTA",
-                "titular pediu exclusão; dados pessoais anonimizados e login apagado");
-        usuarioRepository.delete(usuario);
+                "titular pediu exclusão; dados pessoais anonimizados e acesso encerrado");
+        // A conta continua listada para o admin concluir a eliminação definitiva.
+        usuario.setAtivo(Boolean.FALSE);
+        usuario.setExclusaoSolicitada(Boolean.TRUE);
+        usuario.setSenhaHash("");
+        usuarioRepository.save(usuario);
 
         return Map.of(
                 "sucesso", true,
-                "mensagem", "Seus dados pessoais foram anonimizados e o acesso foi excluído. "
-                        + "O histórico agregado (XP, competências e trilhas) permanece sem identificar você."
+                "mensagem", "Seus dados pessoais foram anonimizados e o acesso encerrado. "
+                        + "A conta fica registrada para o administrador concluir a eliminação."
         );
     }
 }
