@@ -1,0 +1,42 @@
+# VerdeHubSkills no Render: um serviço só serve front + API, com PostgreSQL ligado.
+# Deploy: Render > New > Blueprint > escolher este repositório. Só pede a GEMINI_API_KEY (opcional).
+services:
+  - type: web
+    name: verdehubskills
+    runtime: java
+    plan: free
+    rootDir: backend
+    buildCommand: mvn -DskipTests package
+    startCommand: java -jar target/verdehubskills-api-0.0.1-SNAPSHOT.jar
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: JAVA_VERSION
+        value: "17"
+      - key: DB_HOST
+        fromDatabase:
+          name: verdehubskills-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: verdehubskills-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: verdehubskills-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: verdehubskills-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: verdehubskills-db
+          property: password
+      - key: GEMINI_API_KEY
+        sync: false
+
+databases:
+  - name: verdehubskills-db
+    plan: free
+    databaseName: verdehubskills
+    user: verdehubskills

@@ -1,0 +1,5 @@
+# ADR 0003 — IA dentro do produto para pré-validação
+
+A validação não é apenas manual. Ao enviar a entrega, a IA do VerdeHubSkills pré-valida pelos critérios do desafio: pontua de 0 a 100, mostra critérios atendidos e faltantes, confere métricas no texto e link válido, e recomenda aprovação, revisão ou complementação. O mentor confirma a aprovação final e libera o XP, para a IA não aprovar sozinha sem supervisão. No MVP, a análise roda no front, na API de demonstração e no back Java com a mesma regra, sem depender de chave externa; a interface permite plugar um provedor de LLM depois, mantendo os mesmos critérios.
+
+Atualização: a pré-validação chama o Gemini (modelo gemini-3.5-flash-lite) quando a variável de ambiente GEMINI_API_KEY está configurada na máquina que roda a API. A chave nunca vai para o repositório. Sem chave, sem internet ou com erro do provedor, o sistema cai automaticamente para a pontuação por critérios, e a demonstração não quebra. A resposta indica a fonte: Gemini ou critérios.

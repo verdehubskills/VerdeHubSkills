@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","rewrites":[{"destination":"/frontend/index.html","source":"/"},{"destination":"https://SEU-BACKEND.onrender.com/api/:path*","source":"/api/:path*"},{"destination":"https://SEU-BACKEND.onrender.com/actuator/:path*","source":"/actuator/:path*"}]}

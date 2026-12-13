@@ -1,0 +1,323 @@
+# -*- coding: utf-8 -*-
+"""Mock API VerdeHubSkills — Python, biblioteca padrão (sem dependências externas).
+Uso: python server/mock_api.py  (sobe em http://localhost:8080 e serve o front em /)
+Implementa os 5 endpoints do contrato + POSTs de demonstração:
+- GET /actuator/health
+- GET /api/talentos/{id}
+- GET /api/desafios
+- GET /api/vagas
+- GET /api/ranking?vaga={id}
+- POST /api/submissoes
+- POST /api/recrutamento/solicitar-entrevista
+"""
+import json
+import pathlib
+import urllib.parse
+import re
+import unicodedata
+import os
+import urllib.request
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DATA = json.loads((ROOT / "data" / "seed.json").read_text(encoding="utf-8"))
+TALENTOS = DATA["talentos"]
+DESAFIOS = DATA["desafios"]
+VAGAS = DATA["vagas"]
+ENTREVISTAS = list(DATA.get("entrevistas", []))
+
+
+def calcular_match(talento):
+    comps = [c for c in talento.get("competencias", []) if c.get("validada", True)]
+    return round(sum(c["proficiencia"] for c in comps) / len(comps), 1) if comps else 0.0
+
+
+
+CRITERIOS_IA = {
+    101: ["consumo", "kwh", "solar", "economia", "melhoria"],
+    102: ["impacto", "indicador", "ação", "prazo", "responsável"],
+    103: ["indicador", "gráfico", "média", "conclusão", "painel"],
+}
+
+def analisar_entrega_ia(desafio_id, resumo, url):
+    texto = unicodedata.normalize("NFD", (resumo or "").lower()).encode("ascii", "ignore").decode()
+    criterios = CRITERIOS_IA.get(desafio_id, ["indicador", "ação", "resultado", "prazo"])
+    atendidos = [c for c in criterios if unicodedata.normalize("NFD", c).encode("ascii", "ignore").decode() in texto]
+    tem_numero = bool(re.search(r"\d", texto))
+    tem_link = bool(re.match(r"https?://.+\..+", url or ""))
+    score = round(len(atendidos) / len(criterios) * 60)
+    score += 15 if len(texto) >= 120 else 8 if len(texto) >= 60 else 0
+    score += 15 if tem_numero else 0
+    score += 10 if tem_link else 0
+    score = min(100, score)
+    faltando = [c for c in criterios if c not in atendidos]
+    # Sem IA, estrutura com palavra-chave não recomenda aprovação: critério
+    # obrigatório faltando limita a nota e quem decide é o mentor.
+    if faltando:
+        score = min(score, 74)
+    if len(atendidos) * 2 < len(criterios):
+        score = min(score, 49)
+    return {
+        "score": score,
+        "veredito": "Recomendado para aprovação" if score >= 75 else "Revisar antes de aprovar" if score >= 50 else "Entrega incompleta",
+        "atendidos": atendidos,
+        "faltando": faltando,
+        "temNumero": tem_numero,
+        "temLink": tem_link,
+        "feedback": ("Faltou evidenciar: " + ", ".join(faltando) + ".") if faltando else "Todos os critérios do desafio foram evidenciados no resumo.",
+        "observacao": "A IA pré-valida pelos critérios do desafio; o mentor confirma a aprovação final.",
+    }
+
+
+
+def analisar_link(url, desafio_id):
+    """Confere se o link é URL válida e, se for GitHub, se o repositório tem relação com o desafio."""
+    if not re.match(r"https?://[^\s]+\.[^\s]+", url or ""):
+        return {"valido": False, "relevante": False, "motivo": "Link inválido: cole uma URL completa, por exemplo https://github.com/usuario/repositorio."}
+    caminho = re.sub(r"^https?://[^/]+", "", url).strip("/")
+    if not caminho:
+        return {"valido": True, "relevante": False, "motivo": "Link genérico: cole o endereço direto da entrega (repositório, arquivo ou planilha), não a página inicial do site."}
+    if re.match(r"https?://github\.com/[^/]+/?$", url):
+        return {"valido": True, "relevante": False, "motivo": "Link do GitHub sem repositório: cole o endereço completo, por exemplo https://github.com/usuario/repositorio."}
+    m = re.match(r"https?://github\.com/([^/]+)/([^/#?]+)", url)
+    if not m:
+        return {"valido": True, "relevante": None, "motivo": "Link válido fora do GitHub; relevância conferida pelo mentor."}
+    owner, repo = m.group(1), m.group(2).removesuffix(".git")
+    texto_repo = repo.lower()
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{owner}/{repo}",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "VerdeHubSkills"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+        texto_repo += " " + (dados.get("description") or "").lower()
+        req2 = urllib.request.Request(f"https://api.github.com/repos/{owner}/{repo}/readme",
+                                      headers={"Accept": "application/vnd.github.raw", "User-Agent": "VerdeHubSkills"})
+        with urllib.request.urlopen(req2, timeout=10) as resp:
+            texto_repo += " " + resp.read().decode("utf-8", "ignore").lower()[:4000]
+    except Exception:
+        return {"valido": True, "relevante": False, "motivo": "Repositório do GitHub não encontrado ou inacessível. Confira o link."}
+    criterios = CRITERIOS_IA.get(desafio_id, [])
+    palavras = criterios + ["verde", "sustent", "esg", "energia", "solar", "impacto", "ambiente", "residuo", "consumo", "indicador"]
+    achadas = [p for p in palavras if unicodedata.normalize("NFD", p).encode("ascii","ignore").decode() in unicodedata.normalize("NFD", texto_repo).encode("ascii","ignore").decode()]
+    if len(achadas) >= 2:
+        return {"valido": True, "relevante": True, "motivo": f"Repositório relacionado ao desafio ({', '.join(achadas[:4])})."}
+    return {"valido": True, "relevante": False, "motivo": "O repositório do link não parece relacionado ao tema do desafio. Envie o link da entrega correta."}
+
+def analisar_com_gemini(desafio_id, resumo, url):
+    """IA de verdade: chama o Gemini se GEMINI_API_KEY estiver no ambiente. Sem chave ou com erro, retorna None e cai para a regra por critérios."""
+    chave = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not chave:
+        return None
+    prompt = (
+        f"Você é o validador do VerdeHubSkills. Use linguagem neutra, sem presumir gênero. Analise a entrega do desafio {desafio_id} "
+        "pelos critérios deste desafio: " + ", ".join(CRITERIOS_IA.get(desafio_id, ["impacto","indicador","ação","prazo","responsável"])) + ", métrica numérica e link. Não cobre critérios de outros desafios. "
+        f"Resumo do talento: {resumo} Link: {url} "
+        "Responda SOMENTE JSON válido com score (0-100), veredito "
+        "(Recomendado para aprovação | Revisar antes de aprovar | Entrega incompleta), "
+        "atendidos (lista), faltando (lista), feedback (até 2 frases em português citando os problemas concretos do texto, como unidades incompatíveis com o indicador, impacto que não é ambiental ou ação que aumenta o impacto; se a entrega estiver boa, cite os pontos fortes)."
+    )
+    corpo = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        data=corpo, headers={"Content-Type": "application/json", "x-goog-api-key": chave})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+        resultado = json.loads(dados["candidates"][0]["content"]["parts"][0]["text"])
+        resultado["fonte"] = "Gemini"
+        regra = analisar_entrega_ia(desafio_id, resumo, url)
+        resultado["atendidos"] = regra["atendidos"]
+        resultado["faltando"] = regra["faltando"]
+        resultado["temNumero"] = regra["temNumero"]
+        resultado["temLink"] = bool(re.match(r"https?://.+\..+", url or ""))
+        resultado["observacao"] = "Pré-validação por IA (Gemini); o mentor confirma a aprovação final."
+        return resultado
+    except Exception:
+        return None
+
+
+def chamar_gemini(prompt):
+    chave = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not chave:
+        return None
+    corpo = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3}}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        data=corpo, headers={"Content-Type": "application/json", "x-goog-api-key": chave})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+        return json.loads(dados["candidates"][0]["content"]["parts"][0]["text"])
+    except Exception:
+        return None
+
+ENTREGAS_ANTERIORES = []
+def detectar_copia(resumo):
+    palavras = set(re.findall(r"[a-z]{4,}", unicodedata.normalize("NFD", (resumo or "").lower()).encode("ascii","ignore").decode()))
+    maior = 0
+    for anterior in ENTREGAS_ANTERIORES:
+        outras = set(re.findall(r"[a-z]{4,}", unicodedata.normalize("NFD", anterior.lower()).encode("ascii","ignore").decode()))
+        if palavras and outras:
+            maior = max(maior, len(palavras & outras) / max(1, len(palavras | outras)))
+    ENTREGAS_ANTERIORES.append(resumo or "")
+    return round(maior * 100)
+
+class VerdeHubHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / "frontend"), **kwargs)
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send_json(self, payload, status=200):
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+
+        if parsed.path in ("/actuator/health", "/api/health"):
+            return self._send_json({"status": "UP"})
+
+        if parsed.path.startswith("/api/talentos/"):
+            try:
+                tid = int(parsed.path.rsplit("/", 1)[-1])
+            except ValueError:
+                return self._send_json({"erro": "ID inválido"}, 400)
+            talento = next((x for x in TALENTOS if x["id"] == tid), None)
+            if not talento:
+                return self._send_json({"erro": "Talento não encontrado"}, 404)
+            return self._send_json({
+                "id": talento["id"],
+                "codigo": talento["codigo"],
+                "nome": talento["nome"],
+                "municipio": talento["municipio"],
+                "xp": talento["xp"],
+                "nivel": talento.get("nivel", 3),
+                "competencias": [c for c in talento["competencias"] if c.get("validada", True)]
+            })
+
+        if parsed.path == "/api/desafios":
+            return self._send_json(DESAFIOS)
+
+        if parsed.path == "/api/vagas":
+            ativas = [v for v in VAGAS if v.get("status", "ativa") == "ativa"]
+            return self._send_json(ativas)
+
+        if parsed.path == "/api/ranking":
+            if "vaga" not in query:
+                return self._send_json({"erro": "Parâmetro obrigatório: vaga"}, 400)
+            ordenados = sorted(TALENTOS, key=calcular_match, reverse=True)
+            # RN-07: nunca devolver nome, foto, genero ou cep no ranking
+            return self._send_json([
+                {
+                    "posicao": idx + 1,
+                    "codigo": t["codigo"],
+                    "municipio": t["municipio"],
+                    "xp": t["xp"],
+                    "match": calcular_match(t)
+                }
+                for idx, t in enumerate(ordenados)
+            ])
+
+        if parsed.path == "/data/seed.json":
+            return self._send_json(DATA)
+
+        return super().do_GET()
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length) or b"{}")
+
+        if self.path == "/api/explicar-match":
+            resultado = chamar_gemini(
+                "Explique em português, linguagem neutra sem presumir gênero, em 3 frases, por que este talento combina com a vaga e qual a próxima trilha. "
+                f"Talento {body.get('codigo')}, competências validadas {body.get('competencias')}, "
+                f"trilhas concluídas {body.get('trilhasConcluidas')}, vaga {body.get('vaga')}, aderência {body.get('aderencia')}%, "
+                f"próxima trilha sugerida {body.get('proximaTrilha')}. Responda SOMENTE JSON com explicacao.")
+            if resultado:
+                resultado["fonte"] = "Gemini"
+                return self._send_json(resultado)
+            return self._send_json({"fonte": "critérios", "explicacao": f"Você combina com {body.get('vaga')} ({body.get('aderencia')}% de aderência) pelas competências validadas {', '.join(body.get('competencias') or [])} e {body.get('trilhasConcluidas')} trilhas concluídas. Próxima trilha: {body.get('proximaTrilha')}."})
+
+        if self.path == "/api/entrevista-simulada":
+            resultado = chamar_gemini(
+                f"Gere 3 perguntas de entrevista em português, linguagem neutra, para a vaga {body.get('vaga')}, ligadas a competências comprovadas por entrega prática. Responda SOMENTE JSON com perguntas (lista de 3).")
+            if resultado:
+                resultado["fonte"] = "Gemini"
+                return self._send_json(resultado)
+            return self._send_json({"fonte": "critérios", "perguntas": [f"Como você aplicaria suas competências na vaga de {body.get('vaga')}?", "Descreva uma entrega prática com métrica e resultado.", "Qual trilha faria a seguir para aumentar seu match?"]})
+
+        if self.path == "/api/validacao-ia":
+            resultado = analisar_com_gemini(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", "")) or analisar_entrega_ia(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", ""))
+            link = analisar_link(body.get("urlEntrega", ""), body.get("desafioId"))
+            resultado["similaridadeCopia"] = detectar_copia(body.get("resumo", ""))
+            if resultado["similaridadeCopia"] >= 80:
+                resultado["feedback"] = "Entrega muito parecida com uma entrega anterior (" + str(resultado["similaridadeCopia"]) + "% de similaridade). Mentor deve conferir originalidade."
+            resultado["linkAnalise"] = link
+            resultado["temLink"] = link["valido"]
+            if not link["valido"] or link["relevante"] is False:
+                resultado["score"] = min(resultado["score"], 49 if not link["valido"] else 59)
+                resultado["veredito"] = "Recomendado para aprovação" if resultado["score"] >= 75 else "Revisar antes de aprovar" if resultado["score"] >= 50 else "Entrega incompleta"
+                if link["motivo"] not in resultado.get("feedback", ""):
+                    resultado["feedback"] = (resultado.get("feedback", "") + " " + link["motivo"]).strip()
+            return self._send_json(resultado)
+
+        if self.path == "/api/submissoes":
+            return self._send_json({
+                "submissaoId": 100 + len(ENTREVISTAS),
+                "talentoId": body.get("talentoId"),
+                "desafioId": body.get("desafioId"),
+                "urlEntrega": body.get("urlEntrega"),
+                "status": "PENDENTE",
+                "mensagem": "Submissão pré-validada pela IA; mentor confirma a aprovação final.",
+                "analiseIA": analisar_entrega_ia(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", ""))
+            }, 201)
+
+        if self.path == "/api/recrutamento/solicitar-entrevista":
+            talento = next((x for x in TALENTOS if x["codigo"] == body.get("talentoCodigo")), None)
+            if not talento:
+                return self._send_json({"erro": "Talento não encontrado"}, 404)
+            ENTREVISTAS.append({
+                "vagaId": body.get("vagaId"),
+                "codigo": talento["codigo"],
+                "status": "Aguardando agendamento"
+            })
+            return self._send_json({
+                "sucesso": True,
+                "vagaId": body.get("vagaId"),
+                "talentoCodigo": talento["codigo"],
+                "nomeCompleto": talento["nome"],
+                "municipio": talento["municipio"],
+                "mensagem": "Identidade desbloqueada após solicitação de entrevista."
+            })
+
+        return self._send_json({"erro": "Endpoint não encontrado"}, 404)
+
+
+if __name__ == "__main__":
+    porta = int(os.environ.get("PORT", "8080"))
+    server = ThreadingHTTPServer(("0.0.0.0", porta), VerdeHubHandler)
+    print("====================================================")
+    print(" VerdeHubSkills pronto para apresentacao!")
+    print(f" Acesse no navegador: http://localhost:{porta}")
+    print(f" Healthcheck API:     http://localhost:{porta}/actuator/health")
+    print(" IA Gemini:           " + ("ATIVA (GEMINI_API_KEY configurada)" if os.environ.get("GEMINI_API_KEY") else "sem chave, usando critérios"))
+    print("====================================================")
+    server.serve_forever()

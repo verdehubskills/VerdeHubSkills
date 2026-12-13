@@ -1,0 +1,1955 @@
+// ?reset=1 limpa candidaturas/entregas salvas no navegador
+if (new URLSearchParams(location.search).get("reset") === "1") {
+  localStorage.removeItem("vhs-entrevistas");
+  localStorage.removeItem("vhs-submissoes");
+}
+function limparDemonstracao() {
+  localStorage.removeItem("vhs-entrevistas");
+  localStorage.removeItem("vhs-submissoes");
+  location.reload();
+}
+
+const API = window.location.protocol.startsWith("http") ? window.location.origin : "http://localhost:8080";
+
+const FALLBACK = {
+  talentos: [
+    {
+      id: 2,
+      codigo: "TALENTO-#087",
+      nome: "Mariana Machado",
+      municipio: "Canoas",
+      estado: "RS",
+      xp: 290,
+      competencias: [
+        { nome: "Organização", proficiencia: 95, validada: true },
+        { nome: "Comunicação", proficiencia: 96, validada: true }
+      ],
+      match: 95.5,
+      trilhasConcluidas: 6,
+      trilhasIds: [1, 3, 6, 8, 9, 10]
+    },
+    {
+      id: 1,
+      codigo: "TALENTO-#042",
+      nome: "Andrey Gomes Goulart",
+      municipio: "Canoas",
+      estado: "RS",
+      xp: 350,
+      competencias: [
+        { nome: "Resolução de Problemas", proficiencia: 90, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 88, validada: true },
+        { nome: "Análise de Dados", proficiencia: 82, validada: true }
+      ],
+      match: 86.7,
+      trilhasConcluidas: 5,
+      trilhasIds: [1, 2, 4, 5, 7]
+    },
+    {
+      id: 3,
+      codigo: "TALENTO-#115",
+      nome: "Ronaldo Silva",
+      municipio: "Esteio",
+      estado: "RS",
+      xp: 410,
+      competencias: [
+        { nome: "Automação", proficiencia: 89, validada: true },
+        { nome: "Energia Solar", proficiencia: 84, validada: true }
+      ],
+      match: 86.5,
+      trilhasConcluidas: 4,
+      trilhasIds: [2, 4, 5, 7]
+    },
+    {
+      id: 1243,
+      codigo: "TALENTO-#243",
+      nome: "Bruno Barbosa",
+      municipio: "Rio de Janeiro",
+      estado: "RJ",
+      xp: 296,
+      nivel: 2,
+      competencias: [
+        { nome: "Organização", proficiencia: 83, validada: true },
+        { nome: "Automação", proficiencia: 84, validada: true },
+        { nome: "Análise de Dados", proficiencia: 82, validada: true }
+      ],
+      match: 83.0,
+      ficticio: true,
+      trilhasConcluidas: 3,
+      trilhasIds: [3, 6, 7],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1220,
+      codigo: "TALENTO-#220",
+      nome: "Juliana Dias",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 109,
+      nivel: 1,
+      competencias: [
+        { nome: "Eficiência Energética", proficiencia: 83, validada: true },
+        { nome: "Análise de Dados", proficiencia: 81, validada: true }
+      ],
+      match: 82.0,
+      ficticio: true,
+      trilhasConcluidas: 4,
+      trilhasIds: [4, 6, 9, 10],
+      area_profissional: "Energia e Sustentabilidade",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1249,
+      codigo: "TALENTO-#249",
+      nome: "Nicolas Santos",
+      municipio: "Rio de Janeiro",
+      estado: "RJ",
+      xp: 207,
+      nivel: 2,
+      competencias: [
+        { nome: "Comunicação", proficiencia: 80, validada: true },
+        { nome: "Análise de Dados", proficiencia: 84, validada: true }
+      ],
+      match: 82.0,
+      ficticio: true,
+      trilhasConcluidas: 1,
+      trilhasIds: [3],
+      area_profissional: "Comunicação e Impacto",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1263,
+      codigo: "TALENTO-#263",
+      nome: "Daniela Santos",
+      municipio: "Curitiba",
+      estado: "PR",
+      xp: 297,
+      nivel: 1,
+      competencias: [
+        { nome: "Energia Solar", proficiencia: 83, validada: true },
+        { nome: "Resolução de Problemas", proficiencia: 79, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 82, validada: true }
+      ],
+      match: 81.3,
+      ficticio: true,
+      trilhasConcluidas: 2,
+      trilhasIds: [2, 7],
+      area_profissional: "Energia Solar",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1248,
+      codigo: "TALENTO-#248",
+      nome: "Fernanda Teixeira",
+      municipio: "Rio de Janeiro",
+      estado: "RJ",
+      xp: 291,
+      nivel: 1,
+      competencias: [
+        { nome: "Energia Solar", proficiencia: 80, validada: true },
+        { nome: "Resolução de Problemas", proficiencia: 80, validada: true }
+      ],
+      match: 80.0,
+      ficticio: true,
+      trilhasConcluidas: 0,
+      trilhasIds: [],
+      area_profissional: "Energia Solar",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1209,
+      codigo: "TALENTO-#209",
+      nome: "Caio Oliveira",
+      municipio: "Esteio",
+      estado: "RS",
+      xp: 167,
+      nivel: 3,
+      competencias: [
+        { nome: "Análise de Dados", proficiencia: 77, validada: true },
+        { nome: "Energia Solar", proficiencia: 84, validada: true },
+        { nome: "Resolução de Problemas", proficiencia: 76, validada: true }
+      ],
+      match: 79.0,
+      ficticio: true,
+      trilhasConcluidas: 0,
+      trilhasIds: [],
+      area_profissional: "Dados e ESG",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1271,
+      codigo: "TALENTO-#271",
+      nome: "Helena Mendes",
+      municipio: "Curitiba",
+      estado: "PR",
+      xp: 192,
+      nivel: 2,
+      competencias: [
+        { nome: "Organização", proficiencia: 80, validada: true },
+        { nome: "Comunicação", proficiencia: 74, validada: true },
+        { nome: "Resolução de Problemas", proficiencia: 83, validada: true }
+      ],
+      match: 79.0,
+      ficticio: true,
+      trilhasConcluidas: 1,
+      trilhasIds: [3],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1281,
+      codigo: "TALENTO-#281",
+      nome: "Helena Barbosa",
+      municipio: "Recife",
+      estado: "PE",
+      xp: 234,
+      nivel: 3,
+      competencias: [
+        { nome: "Eficiência Energética", proficiencia: 77, validada: true },
+        { nome: "Organização", proficiencia: 81, validada: true }
+      ],
+      match: 79.0,
+      ficticio: true,
+      trilhasConcluidas: 2,
+      trilhasIds: [1, 10],
+      area_profissional: "Energia e Sustentabilidade",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1212,
+      codigo: "TALENTO-#212",
+      nome: "Olivia Costa",
+      municipio: "Canoas",
+      estado: "RS",
+      xp: 215,
+      nivel: 1,
+      competencias: [
+        { nome: "Energia Solar", proficiencia: 67, validada: true },
+        { nome: "Comunicação", proficiencia: 83, validada: true },
+        { nome: "Automação", proficiencia: 84, validada: true }
+      ],
+      match: 78.0,
+      ficticio: true,
+      trilhasConcluidas: 2,
+      trilhasIds: [1, 3],
+      area_profissional: "Energia Solar",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1219,
+      codigo: "TALENTO-#219",
+      nome: "Alice Oliveira",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 245,
+      nivel: 2,
+      competencias: [
+        { nome: "Resolução de Problemas", proficiencia: 79, validada: true },
+        { nome: "Energia Solar", proficiencia: 84, validada: true },
+        { nome: "Organização", proficiencia: 71, validada: true }
+      ],
+      match: 78.0,
+      ficticio: true,
+      trilhasConcluidas: 3,
+      trilhasIds: [1, 4, 7],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1236,
+      codigo: "TALENTO-#236",
+      nome: "Helena Oliveira",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 100,
+      nivel: 3,
+      competencias: [
+        { nome: "Automação", proficiencia: 83, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 73, validada: true }
+      ],
+      match: 78.0,
+      ficticio: true,
+      trilhasConcluidas: 4,
+      trilhasIds: [4, 5, 8, 9],
+      area_profissional: "Automação",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1230,
+      codigo: "TALENTO-#230",
+      nome: "Thiago Barbosa",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 105,
+      nivel: 3,
+      competencias: [
+        { nome: "Automação", proficiencia: 69, validada: true },
+        { nome: "Energia Solar", proficiencia: 80, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 82, validada: true }
+      ],
+      match: 77.0,
+      ficticio: true,
+      trilhasConcluidas: 4,
+      trilhasIds: [2, 7, 8, 10],
+      area_profissional: "Automação",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1203,
+      codigo: "TALENTO-#203",
+      nome: "Thiago Lima",
+      municipio: "Esteio",
+      estado: "RS",
+      xp: 192,
+      nivel: 2,
+      competencias: [
+        { nome: "Organização", proficiencia: 77, validada: true },
+        { nome: "Energia Solar", proficiencia: 75, validada: true }
+      ],
+      match: 76.0,
+      ficticio: true,
+      trilhasConcluidas: 5,
+      trilhasIds: [1, 6, 7, 8, 10],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1225,
+      codigo: "TALENTO-#225",
+      nome: "Bruno Dias",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 114,
+      nivel: 1,
+      competencias: [
+        { nome: "Eficiência Energética", proficiencia: 77, validada: true },
+        { nome: "Resolução de Problemas", proficiencia: 75, validada: true }
+      ],
+      match: 76.0,
+      ficticio: true,
+      trilhasConcluidas: 4,
+      trilhasIds: [1, 2, 3, 8],
+      area_profissional: "Energia e Sustentabilidade",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1221,
+      codigo: "TALENTO-#221",
+      nome: "Caio Santos",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 352,
+      nivel: 1,
+      competencias: [
+        { nome: "Eficiência Energética", proficiencia: 70, validada: true },
+        { nome: "Comunicação", proficiencia: 81, validada: true }
+      ],
+      match: 75.5,
+      ficticio: true,
+      trilhasConcluidas: 2,
+      trilhasIds: [2, 4],
+      area_profissional: "Energia e Sustentabilidade",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1228,
+      codigo: "TALENTO-#228",
+      nome: "Daniela Almeida",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 286,
+      nivel: 3,
+      competencias: [
+        { nome: "Resolução de Problemas", proficiencia: 76, validada: true },
+        { nome: "Comunicação", proficiencia: 75, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 75, validada: true }
+      ],
+      match: 75.3,
+      ficticio: true,
+      trilhasConcluidas: 3,
+      trilhasIds: [1, 3, 6],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1262,
+      codigo: "TALENTO-#262",
+      nome: "Vitoria Dias",
+      municipio: "Curitiba",
+      estado: "PR",
+      xp: 276,
+      nivel: 2,
+      competencias: [
+        { nome: "Organização", proficiencia: 68, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 83, validada: true },
+        { nome: "Automação", proficiencia: 75, validada: true }
+      ],
+      match: 75.3,
+      ficticio: true,
+      trilhasConcluidas: 1,
+      trilhasIds: [2],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1279,
+      codigo: "TALENTO-#279",
+      nome: "Daniela Santos",
+      municipio: "Recife",
+      estado: "PE",
+      xp: 163,
+      nivel: 2,
+      competencias: [
+        { nome: "Resolução de Problemas", proficiencia: 74, validada: true },
+        { nome: "Análise de Dados", proficiencia: 74, validada: true },
+        { nome: "Energia Solar", proficiencia: 78, validada: true }
+      ],
+      match: 75.3,
+      ficticio: true,
+      trilhasConcluidas: 3,
+      trilhasIds: [6, 7, 9],
+      area_profissional: "Operações Sustentáveis",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1276,
+      codigo: "TALENTO-#276",
+      nome: "Bruno Gomes",
+      municipio: "Curitiba",
+      estado: "PR",
+      xp: 194,
+      nivel: 3,
+      competencias: [
+        { nome: "Automação", proficiencia: 78, validada: true },
+        { nome: "Eficiência Energética", proficiencia: 72, validada: true }
+      ],
+      match: 75.0,
+      ficticio: true,
+      trilhasConcluidas: 0,
+      trilhasIds: [],
+      area_profissional: "Automação",
+      disponibilidade: "Disponível"
+    },
+    {
+      id: 1233,
+      codigo: "TALENTO-#233",
+      nome: "Eduardo Dias",
+      municipio: "São Paulo",
+      estado: "SP",
+      xp: 231,
+      nivel: 1,
+      competencias: [
+        { nome: "Comunicação", proficiencia: 76, validada: true },
+        { nome: "Resolução de Problemas", proficiencia: 77, validada: true },
+        { nome: "Organização", proficiencia: 70, validada: true }
+      ],
+      match: 74.3,
+      ficticio: true,
+      trilhasConcluidas: 4,
+      trilhasIds: [5, 6, 9, 10],
+      area_profissional: "Comunicação e Impacto",
+      disponibilidade: "Disponível"
+    }
+  ],
+  desafios: [
+    { id: 101, trilhaId: 2, titulo: "Auditoria Básica de Consumo Solar", nivel: 1, xpRecompensa: 25, status: "Aprovado" },
+    { id: 102, trilhaId: 3, titulo: "Mapeie o impacto ambiental", nivel: 2, xpRecompensa: 35, status: "Pendente" },
+    { id: 103, trilhaId: 1, titulo: "Crie um painel de indicadores ESG", nivel: 3, xpRecompensa: 50, status: "Pendente" },
+    { id: 104, trilhaId: 4, titulo: "Dimensione um sistema solar residencial", nivel: 2, xpRecompensa: 50, status: "Pendente" },
+    { id: 105, trilhaId: 5, titulo: "Automatize uma planilha de consumo", nivel: 2, xpRecompensa: 60, status: "Pendente" },
+    { id: 106, trilhaId: 6, titulo: "Monte um relatório ESG de uma página", nivel: 2, xpRecompensa: 50, status: "Pendente" },
+    { id: 107, trilhaId: 7, titulo: "Simule uma rede inteligente de bairro", nivel: 2, xpRecompensa: 65, status: "Pendente" },
+    { id: 108, trilhaId: 8, titulo: "Mapeie a logística reversa de embalagens", nivel: 2, xpRecompensa: 45, status: "Pendente" },
+    { id: 109, trilhaId: 9, titulo: "Plano de redução de resíduos do comércio local", nivel: 2, xpRecompensa: 35, status: "Pendente" },
+    { id: 110, trilhaId: 10, titulo: "Apresente seu perfil em 2 minutos", nivel: 2, xpRecompensa: 30, status: "Pendente" },
+    { id: 111, trilhaId: 11, titulo: "Compare energia eólica e solar na sua cidade", nivel: 2, xpRecompensa: 55, status: "Pendente" },
+    { id: 112, trilhaId: 12, titulo: "Proponha uma rota de mobilidade sustentável", nivel: 2, xpRecompensa: 45, status: "Pendente" },
+    { id: 113, trilhaId: 13, titulo: "Planeje uma horta urbana comunitária", nivel: 2, xpRecompensa: 40, status: "Pendente" },
+    { id: 114, trilhaId: 14, titulo: "Código de ética para um projeto de impacto", nivel: 2, xpRecompensa: 35, status: "Pendente" }
+  ],
+  vagas: [
+    { id: 10, titulo: "Técnico em Eficiência Energética & Solar", empresa: "Nexo Tecnologia & Sustentabilidade", municipio: "Canoas", estado: "RS", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [2, 4], requisitos: [["Eficiência Energética", 50], ["Energia Solar", 30], ["Resolução de Problemas", 20]] },
+    { id: 11, titulo: "Assistente de Dados & Sustentabilidade", empresa: "Raiz Circular", municipio: "Esteio", estado: "RS", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [1, 5], requisitos: [["Análise de Dados", 50], ["Automação", 30], ["Organização", 20]] },
+    { id: 12, titulo: "Analista Júnior de Indicadores ESG", empresa: "EcoGrid Brasil", municipio: "São Paulo", estado: "SP", modalidade: "remoto", status: "ativa", trilhasRelacionadas: [1, 6], requisitos: [["Análise de Dados", 40], ["Organização", 30], ["Comunicação", 30]] },
+    { id: 13, titulo: "Técnico em Automação e Smart Grids", empresa: "Solaris Engenharia", municipio: "Curitiba", estado: "PR", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [4, 7], requisitos: [["Automação", 50], ["Eficiência Energética", 30], ["Resolução de Problemas", 20]] },
+    { id: 14, titulo: "Especialista em Economia Circular", empresa: "VerdeData Analytics", municipio: "Recife", estado: "PE", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [3, 8], requisitos: [["Organização", 40], ["Comunicação", 30], ["Resolução de Problemas", 30]] },
+    { id: 15, titulo: "Coordenador de Logística Reversa", empresa: "EcoGrid Brasil", municipio: "Porto Alegre", estado: "RS", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [8, 9], requisitos: [["Organização", 40], ["Resolução de Problemas", 40], ["Comunicação", 20]] },
+    { id: 16, titulo: "Analista de Inventário de Carbono", empresa: "EcoGrid Brasil", municipio: "Belo Horizonte", estado: "MG", modalidade: "remoto", status: "ativa", trilhasRelacionadas: [1, 6], requisitos: [["Análise de Dados", 50], ["Organização", 30], ["Comunicação", 20]] },
+    { id: 17, titulo: "Desenvolvedor Back-end GreenTech", empresa: "VerdeData Analytics", municipio: "Florianópolis", estado: "SC", modalidade: "remoto", status: "ativa", trilhasRelacionadas: [1, 5], requisitos: [["Automação", 40], ["Análise de Dados", 40], ["Resolução de Problemas", 20]] },
+    { id: 18, titulo: "Técnico em Energia Eólica", empresa: "Solaris Engenharia", municipio: "Fortaleza", estado: "CE", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [4, 11], requisitos: [["Energia Solar", 40], ["Eficiência Energética", 40], ["Resolução de Problemas", 20]] },
+    { id: 19, titulo: "Assistente de Mobilidade Sustentável", empresa: "Nexo Tecnologia & Sustentabilidade", municipio: "Porto Alegre", estado: "RS", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [12, 3], requisitos: [["Resolução de Problemas", 40], ["Organização", 30], ["Comunicação", 30]] },
+    { id: 20, titulo: "Educador Ambiental Comunitário", empresa: "Raiz Circular", municipio: "Salvador", estado: "BA", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [9, 10], requisitos: [["Comunicação", 50], ["Organização", 30], ["Resolução de Problemas", 20]] },
+    { id: 21, titulo: "Analista de Compras Sustentáveis", empresa: "VerdeData Analytics", municipio: "São Paulo", estado: "SP", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [8, 14], requisitos: [["Organização", 40], ["Análise de Dados", 30], ["Comunicação", 30]] },
+    { id: 22, titulo: "Técnico em Tratamento de Resíduos", empresa: "EcoGrid Brasil", municipio: "Goiânia", estado: "GO", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [9, 8], requisitos: [["Organização", 40], ["Eficiência Energética", 30], ["Resolução de Problemas", 30]] },
+    { id: 23, titulo: "Especialista em Agricultura Urbana", empresa: "Raiz Circular", municipio: "Curitiba", estado: "PR", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [13, 9], requisitos: [["Organização", 50], ["Comunicação", 30], ["Resolução de Problemas", 20]] },
+    { id: 24, titulo: "Analista de Eficiência Hídrica", empresa: "Solaris Engenharia", municipio: "Recife", estado: "PE", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [2, 9], requisitos: [["Eficiência Energética", 50], ["Análise de Dados", 30], ["Organização", 20]] },
+    { id: 25, titulo: "Coordenador de Projetos ESG", empresa: "Nexo Tecnologia & Sustentabilidade", municipio: "Rio de Janeiro", estado: "RJ", modalidade: "híbrido", status: "ativa", trilhasRelacionadas: [6, 14], requisitos: [["Organização", 40], ["Comunicação", 40], ["Análise de Dados", 20]] },
+    { id: 26, titulo: "Técnico em Manutenção de Painéis Solares", empresa: "Solaris Engenharia", municipio: "Canoas", estado: "RS", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [4, 2], requisitos: [["Energia Solar", 60], ["Eficiência Energética", 20], ["Resolução de Problemas", 20]] },
+    { id: 27, titulo: "Assistente de Comunicação de Impacto", empresa: "VerdeData Analytics", municipio: "Brasília", estado: "DF", modalidade: "remoto", status: "ativa", trilhasRelacionadas: [10, 3], requisitos: [["Comunicação", 60], ["Organização", 20], ["Análise de Dados", 20]] },
+    { id: 28, titulo: "Analista de Dados de Energia", empresa: "EcoGrid Brasil", municipio: "Campinas", estado: "SP", modalidade: "remoto", status: "ativa", trilhasRelacionadas: [5, 7], requisitos: [["Análise de Dados", 50], ["Automação", 30], ["Eficiência Energética", 20]] },
+    { id: 29, titulo: "Supervisor de Coleta Seletiva", empresa: "Raiz Circular", municipio: "Esteio", estado: "RS", modalidade: "presencial", status: "ativa", trilhasRelacionadas: [8, 9], requisitos: [["Organização", 50], ["Resolução de Problemas", 30], ["Comunicação", 20]] }
+  ],
+  trilhas: [
+    { id: 1, titulo: "Tecnologia para um Futuro Sustentável", area: "Tech & Dados", duracaoHoras: 4, xp: 85, competencia: "Análise de Dados", youtube: "https://www.youtube.com/results?search_query=Tecnologia+para+um+Futuro+Sustent%C3%A1vel+sustentabilidade+aula", desafioId: 101 },
+    { id: 2, titulo: "Eficiência Energética & Solar", area: "Economia Verde", duracaoHoras: 2, xp: 25, competencia: "Eficiência Energética", youtube: "https://www.youtube.com/results?search_query=Efici%C3%AAncia+Energ%C3%A9tica+%26+Solar+sustentabilidade+aula", desafioId: 102 },
+    { id: 3, titulo: "Comunicação e Resolução de Problemas", area: "Operações Sustentáveis", duracaoHoras: 3, xp: 35, competencia: "Comunicação", youtube: "https://www.youtube.com/results?search_query=Comunica%C3%A7%C3%A3o+e+Resolu%C3%A7%C3%A3o+de+Problemas+sustentabilidade+aula", desafioId: 103 },
+    { id: 4, titulo: "Energia Solar na Prática", area: "Economia Verde", duracaoHoras: 3, xp: 50, competencia: "Energia Solar", youtube: "https://www.youtube.com/results?search_query=Energia+Solar+na+Pr%C3%A1tica+sustentabilidade+aula", desafioId: 104 },
+    { id: 5, titulo: "Dados e Automação Sustentável", area: "Tech & Dados", duracaoHoras: 4, xp: 60, competencia: "Automação", youtube: "https://www.youtube.com/results?search_query=Dados+e+Automa%C3%A7%C3%A3o+Sustent%C3%A1vel+sustentabilidade+aula", desafioId: 105 },
+    { id: 6, titulo: "Indicadores ESG e Relatórios", area: "Tech & Dados", duracaoHoras: 3, xp: 50, competencia: "Análise de Dados", youtube: "https://www.youtube.com/results?search_query=Indicadores+ESG+e+Relat%C3%B3rios+sustentabilidade+aula", desafioId: 106 },
+    { id: 7, titulo: "Smart Grids e Automação", area: "Economia Verde", duracaoHoras: 4, xp: 65, competencia: "Automação", youtube: "https://www.youtube.com/results?search_query=Smart+Grids+e+Automa%C3%A7%C3%A3o+sustentabilidade+aula", desafioId: 107 },
+    { id: 8, titulo: "Economia Circular e Logística Reversa", area: "Operações Sustentáveis", duracaoHoras: 3, xp: 45, competencia: "Organização", youtube: "https://www.youtube.com/results?search_query=Economia+Circular+e+Log%C3%ADstica+Reversa+sustentabilidade+aula", desafioId: 108 },
+    { id: 9, titulo: "Gestão de Resíduos e Impacto Local", area: "Operações Sustentáveis", duracaoHoras: 2, xp: 35, competencia: "Organização", youtube: "https://www.youtube.com/results?search_query=Gest%C3%A3o+de+Res%C3%ADduos+e+Impacto+Local+sustentabilidade+aula", desafioId: 109 },
+    { id: 10, titulo: "Carreira Verde e Comunicação Profissional", area: "Operações Sustentáveis", duracaoHoras: 2, xp: 30, competencia: "Comunicação", youtube: "https://www.youtube.com/results?search_query=Carreira+Verde+e+Comunica%C3%A7%C3%A3o+Profissional+sustentabilidade+aula", desafioId: 110 },
+    { id: 11, titulo: "Energia Eólica e Renováveis", area: "Economia Verde", duracaoHoras: 3, xp: 55, competencia: "Energia Solar", youtube: "https://www.youtube.com/results?search_query=Energia+E%C3%B3lica+e+Renov%C3%A1veis+sustentabilidade+aula", desafioId: 111 },
+    { id: 12, titulo: "Mobilidade Sustentável e Cidades Verdes", area: "Operações Sustentáveis", duracaoHoras: 3, xp: 45, competencia: "Resolução de Problemas", youtube: "https://www.youtube.com/results?search_query=Mobilidade+Sustent%C3%A1vel+e+Cidades+Verdes+sustentabilidade+aula", desafioId: 112 },
+    { id: 13, titulo: "Agricultura Urbana e Alimentos Sustentáveis", area: "Economia Verde", duracaoHoras: 2, xp: 40, competencia: "Organização", youtube: "https://www.youtube.com/results?search_query=Agricultura+Urbana+e+Alimentos+Sustent%C3%A1veis+sustentabilidade+aula", desafioId: 113 },
+    { id: 14, titulo: "Governança, Ética e Impacto Social", area: "Operações Sustentáveis", duracaoHoras: 2, xp: 35, competencia: "Comunicação", youtube: "https://www.youtube.com/results?search_query=Governan%C3%A7a%2C+%C3%89tica+e+Impacto+Social+sustentabilidade+aula", desafioId: 114 }
+  ]
+};
+
+const DESAFIO_DETALHE = {
+  101: {
+    categoria: "Verde / ESG",
+    duracao: "30 min",
+    nivel: "Nível 1 · Básico",
+    competencia: "Eficiência Energética",
+    objetivo: "Analisar o consumo de energia de um prédio comercial e propor melhorias com energia solar e cálculo de economia.",
+    passos: [
+      "Levante o consumo mensal em kWh dos últimos 3 meses.",
+      "Identifique os 3 maiores consumidores (climatização, iluminação, equipamentos).",
+      "Proponha 3 melhorias práticas com estimativa de economia mensal em R$ e kWh."
+    ]
+  },
+  102: {
+    categoria: "Verde / ESG",
+    duracao: "45 min",
+    nivel: "Nível 2 · Intermediário",
+    competencia: "Comunicação · Organização",
+    objetivo: "Analise um comércio local e proponha três ações para reduzir seu impacto ambiental com indicadores.",
+    passos: [
+      "Mapeie 5 impactos: energia, água, resíduos, transporte e embalagens.",
+      "Defina 3 indicadores mensuráveis (kWh/mês, litros/mês e kg de resíduo/mês).",
+      "Escreva 3 ações práticas com prazo e responsável."
+    ]
+  },
+  103: {
+    categoria: "Técnica · Dados",
+    duracao: "60 min",
+    nivel: "Nível 3 · Avançado",
+    competencia: "Análise de Dados",
+    objetivo: "Criar um painel de indicadores ESG com dados de exemplo usando planilha ou Python/Pandas.",
+    passos: [
+      "Organize a série histórica de 12 meses de consumo, água e resíduos.",
+      "Calcule média mensal, pico e variação percentual.",
+      "Publique o painel com 3 gráficos e 3 conclusões objetivas."
+    ]
+  }
+};
+
+const VAGA_DETALHE = {
+  "10": { descricao: "Atuação como Técnico em Eficiência Energética & Solar na Nexo Tecnologia & Sustentabilidade, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Eficiência Energética", "Energia Solar", "Resolução de Problemas"], requisitos: [["Eficiência Energética", 50], ["Energia Solar", 30], ["Resolução de Problemas", 20]] },
+  "11": { descricao: "Atuação como Assistente de Dados & Sustentabilidade na Raiz Circular, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Análise de Dados", "Automação", "Organização"], requisitos: [["Análise de Dados", 50], ["Automação", 30], ["Organização", 20]] },
+  "12": { descricao: "Atuação como Analista Júnior de Indicadores ESG na EcoGrid Brasil, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Análise de Dados", "Organização", "Comunicação"], requisitos: [["Análise de Dados", 40], ["Organização", 30], ["Comunicação", 30]] },
+  "13": { descricao: "Atuação como Técnico em Automação e Smart Grids na Solaris Engenharia, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Automação", "Eficiência Energética", "Resolução de Problemas"], requisitos: [["Automação", 50], ["Eficiência Energética", 30], ["Resolução de Problemas", 20]] },
+  "14": { descricao: "Atuação como Especialista em Economia Circular na VerdeData Analytics, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Comunicação", "Resolução de Problemas"], requisitos: [["Organização", 40], ["Comunicação", 30], ["Resolução de Problemas", 30]] },
+  "15": { descricao: "Atuação como Coordenador de Logística Reversa na EcoGrid Brasil, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Resolução de Problemas", "Comunicação"], requisitos: [["Organização", 40], ["Resolução de Problemas", 40], ["Comunicação", 20]] },
+  "16": { descricao: "Atuação como Analista de Inventário de Carbono na EcoGrid Brasil, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Análise de Dados", "Organização", "Comunicação"], requisitos: [["Análise de Dados", 50], ["Organização", 30], ["Comunicação", 20]] },
+  "17": { descricao: "Atuação como Desenvolvedor Back-end GreenTech na VerdeData Analytics, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Automação", "Análise de Dados", "Resolução de Problemas"], requisitos: [["Automação", 40], ["Análise de Dados", 40], ["Resolução de Problemas", 20]] },
+  "18": { descricao: "Atuação como Técnico em Energia Eólica na Solaris Engenharia, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Energia Solar", "Eficiência Energética", "Resolução de Problemas"], requisitos: [["Energia Solar", 40], ["Eficiência Energética", 40], ["Resolução de Problemas", 20]] },
+  "19": { descricao: "Atuação como Assistente de Mobilidade Sustentável na Nexo Tecnologia & Sustentabilidade, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Resolução de Problemas", "Organização", "Comunicação"], requisitos: [["Resolução de Problemas", 40], ["Organização", 30], ["Comunicação", 30]] },
+  "20": { descricao: "Atuação como Educador Ambiental Comunitário na Raiz Circular, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Comunicação", "Organização", "Resolução de Problemas"], requisitos: [["Comunicação", 50], ["Organização", 30], ["Resolução de Problemas", 20]] },
+  "21": { descricao: "Atuação como Analista de Compras Sustentáveis na VerdeData Analytics, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Análise de Dados", "Comunicação"], requisitos: [["Organização", 40], ["Análise de Dados", 30], ["Comunicação", 30]] },
+  "22": { descricao: "Atuação como Técnico em Tratamento de Resíduos na EcoGrid Brasil, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Eficiência Energética", "Resolução de Problemas"], requisitos: [["Organização", 40], ["Eficiência Energética", 30], ["Resolução de Problemas", 30]] },
+  "23": { descricao: "Atuação como Especialista em Agricultura Urbana na Raiz Circular, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Comunicação", "Resolução de Problemas"], requisitos: [["Organização", 50], ["Comunicação", 30], ["Resolução de Problemas", 20]] },
+  "24": { descricao: "Atuação como Analista de Eficiência Hídrica na Solaris Engenharia, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Eficiência Energética", "Análise de Dados", "Organização"], requisitos: [["Eficiência Energética", 50], ["Análise de Dados", 30], ["Organização", 20]] },
+  "25": { descricao: "Atuação como Coordenador de Projetos ESG na Nexo Tecnologia & Sustentabilidade, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Comunicação", "Análise de Dados"], requisitos: [["Organização", 40], ["Comunicação", 40], ["Análise de Dados", 20]] },
+  "26": { descricao: "Atuação como Técnico em Manutenção de Painéis Solares na Solaris Engenharia, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Energia Solar", "Eficiência Energética", "Resolução de Problemas"], requisitos: [["Energia Solar", 60], ["Eficiência Energética", 20], ["Resolução de Problemas", 20]] },
+  "27": { descricao: "Atuação como Assistente de Comunicação de Impacto na VerdeData Analytics, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Comunicação", "Organização", "Análise de Dados"], requisitos: [["Comunicação", 60], ["Organização", 20], ["Análise de Dados", 20]] },
+  "28": { descricao: "Atuação como Analista de Dados de Energia na EcoGrid Brasil, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Análise de Dados", "Automação", "Eficiência Energética"], requisitos: [["Análise de Dados", 50], ["Automação", 30], ["Eficiência Energética", 20]] },
+  "29": { descricao: "Atuação como Supervisor de Coleta Seletiva na Raiz Circular, com triagem inicial às cegas por competências validadas e trilhas relacionadas.", tags: ["Organização", "Resolução de Problemas", "Comunicação"], requisitos: [["Organização", 50], ["Resolução de Problemas", 30], ["Comunicação", 20]] }
+};
+
+let DATA = JSON.parse(JSON.stringify(FALLBACK));
+let apiOnline = false;
+
+// =========================================================
+// AUTENTICAÇÃO E ISOLAMENTO DE PERFIS
+// =========================================================
+const CREDENCIAIS_VALIDAS = {
+  talento: { senha: "talento", role: "talento" },
+  recrutador: { senha: "recrutador", role: "recrutador" }
+};
+
+let sessaoAtual = null;
+const ROTAS_TALENTO = ["talento", "arena", "vagas-sec", "candidaturas-sec"];
+const ROTAS_RECRUTADOR = ["recrutador"];
+
+function carregarSessaoSalva() {
+  try {
+    const raw = sessionStorage.getItem("vhs_sessao");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && (parsed.role === "talento" || parsed.role === "recrutador")) {
+        sessaoAtual = parsed;
+      }
+    }
+  } catch (_) {}
+  aplicarEstadoSessaoNaUI();
+}
+
+function aplicarEstadoSessaoNaUI() {
+  const role = sessaoAtual ? sessaoAtual.role : null;
+
+  document.querySelectorAll("#nav-principal button[data-role]").forEach((btn) => {
+    const btnRole = btn.dataset.role;
+    if (btnRole === "public") {
+      btn.classList.remove("hidden");
+    } else if (role && btnRole === role) {
+      btn.classList.remove("hidden");
+    } else {
+      btn.classList.add("hidden");
+    }
+  });
+
+  const btnLogin = document.getElementById("btn-abrir-login");
+  const badge = document.getElementById("user-session-badge");
+  const avatar = document.getElementById("header-avatar");
+  const nome = document.getElementById("header-nome");
+  const sub = document.getElementById("header-sub");
+
+  if (!role) {
+    if (btnLogin) btnLogin.classList.remove("hidden");
+    if (badge) badge.classList.add("hidden");
+  } else if (role === "talento") {
+    const ativo = obterTalentoAtivo();
+    if (btnLogin) btnLogin.classList.add("hidden");
+    if (badge) badge.classList.remove("hidden");
+    if (avatar) avatar.textContent = "T";
+    if (nome) nome.textContent = ativo ? ativo.codigo : "TALENTO-#087";
+    if (sub) sub.textContent = `Talento · ${ativo ? ativo.municipio : "Canoas"}, ${ativo ? ativo.estado || "RS" : "RS"}`;
+  } else if (role === "recrutador") {
+    if (btnLogin) btnLogin.classList.add("hidden");
+    if (badge) badge.classList.remove("hidden");
+    if (avatar) avatar.textContent = "R";
+    if (nome) nome.textContent = "Nexo Tecnologia";
+    if (sub) sub.textContent = "Recrutador · Acesso Isolado";
+  }
+}
+
+function abrirModalLogin(perfilPreferido = "talento") {
+  const modal = document.getElementById("login-modal");
+  const erro = document.getElementById("login-erro");
+  if (erro) erro.classList.add("hidden");
+  preencherCredencial(perfilPreferido);
+  if (modal) modal.classList.remove("hidden");
+}
+
+function fecharModalLogin() {
+  const modal = document.getElementById("login-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function preencherCredencial(tipo) {
+  const u = document.getElementById("login-usuario");
+  const s = document.getElementById("login-senha");
+  const tTal = document.getElementById("login-tab-talento");
+  const tRec = document.getElementById("login-tab-recrutador");
+
+  if (tTal) tTal.classList.toggle("ativo", tipo === "talento");
+  if (tRec) tRec.classList.toggle("ativo", tipo === "recrutador");
+  if (u) u.value = tipo;
+  if (s) s.value = tipo;
+}
+
+function processarLogin(event) {
+  event.preventDefault();
+  const usuario = (document.getElementById("login-usuario")?.value || "").trim().toLowerCase();
+  const senha = (document.getElementById("login-senha")?.value || "").trim();
+  const erro = document.getElementById("login-erro");
+
+  const reg = CREDENCIAIS_VALIDAS[usuario];
+  if (!reg || reg.senha !== senha) {
+    if (erro) {
+      erro.textContent = "Usuário ou senha inválidos. Use talento/talento ou recrutador/recrutador.";
+      erro.classList.remove("hidden");
+    }
+    return;
+  }
+
+  sessaoAtual = { usuario, role: reg.role };
+  try {
+    sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
+  } catch (_) {}
+
+  fecharModalLogin();
+  aplicarEstadoSessaoNaUI();
+
+  if (reg.role === "talento") {
+    navegar("talento");
+    mostrarToast("Login como Talento · área do recrutador bloqueada nesta sessão.");
+  } else {
+    navegar("recrutador");
+    mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
+  }
+}
+
+function fazerLogout() {
+  sessaoAtual = null;
+  try {
+    sessionStorage.removeItem("vhs_sessao");
+  } catch (_) {}
+  aplicarEstadoSessaoNaUI();
+  navegar("landing");
+  mostrarToast("Sessão encerrada com segurança.");
+}
+
+let talentoAtivoCodigo = "TALENTO-#087";
+
+const ESTADOS_DISPONIVEIS = ["RS", "SP", "RJ", "PR", "PE"];
+const CIDADES_POR_ESTADO = {
+  RS: ["Porto Alegre", "Canoas", "Esteio", "Caxias do Sul"],
+  SP: ["São Paulo", "Campinas", "Santos", "São José dos Campos"],
+  RJ: ["Rio de Janeiro", "Niterói", "Duque de Caxias", "Volta Redonda"],
+  PR: ["Curitiba", "Londrina", "Maringá", "Ponta Grossa"],
+  PE: ["Recife", "Olinda", "Caruaru", "Petrolina"]
+};
+let estadoSelecionadoTalento = "TODOS";
+
+function popularSeletorTalentosPorEstado(estadoFiltro = estadoSelecionadoTalento) {
+  const select = document.getElementById("seletor-talento-demo");
+  if (!select) return;
+
+  const ufs = estadoFiltro === "TODOS" ? ESTADOS_DISPONIVEIS : [estadoFiltro];
+  let htmlOpt = "";
+  ufs.forEach((uf) => {
+    const grupo = DATA.talentos.filter((t) => (t.estado || "RS") === uf);
+    htmlOpt += `<optgroup label="${uf} (${grupo.length} talentos)">`;
+    grupo.forEach((t) => {
+      const m = fmtPct(calcularMatch(t));
+      const sel = t.codigo === talentoAtivoCodigo ? "selected" : "";
+      htmlOpt += `<option value="${t.codigo}" ${sel}>${t.codigo} · ${t.municipio}, ${uf} (${m}%)</option>`;
+    });
+    htmlOpt += `</optgroup>`;
+  });
+  select.innerHTML = htmlOpt;
+}
+
+function mudarEstadoTalento(novoEstado) {
+  estadoSelecionadoTalento = novoEstado;
+  const ativo = obterTalentoAtivo();
+  if (novoEstado !== "TODOS" && ativo) {
+    ativo.estado = novoEstado;
+    ativo.municipio = CIDADES_POR_ESTADO[novoEstado][0];
+    const headerSub = document.getElementById("header-sub");
+    if (headerSub) headerSub.textContent = `Talento · ${ativo.municipio}, ${ativo.estado}`;
+  }
+  popularSeletorTalentosPorEstado(novoEstado);
+  renderTudo();
+  carregarSessaoSalva();
+  mostrarToast(
+    novoEstado === "TODOS"
+      ? "Exibindo talentos de todos os estados."
+      : `Estado alterado para ${novoEstado} (${ativo ? ativo.municipio : ""}).`
+  );
+}
+
+let desafioSelecionadoId = 102;
+let vagaRankingId = 10;
+
+let entrevistas = JSON.parse(localStorage.getItem("vhs-entrevistas") || "[]");
+function salvarEstado() {
+  localStorage.setItem("vhs-entrevistas", JSON.stringify(entrevistas));
+  localStorage.setItem("vhs-submissoes", JSON.stringify(submissoesHistorico));
+}
+
+let submissoesHistorico = [
+  { desafioId: 101, titulo: "Auditoria Básica de Consumo Solar", url: "https://github.com/talento/desafio-solar", resumo: "Consumo de 3 meses levantado em kWh, 3 maiores consumidores identificados e melhorias com economia estimada.", codigo: "TALENTO-#087", trilhaId: 2, status: "Aprovado", xp: 25, scoreIA: 92, feedbackIA: "Critérios atendidos com métricas claras.", fonteIA: "Gemini" },
+  { desafioId: 102, titulo: "Mapeie o impacto ambiental", url: "https://github.com/talento/impacto-esg", resumo: "Impactos mapeados, indicadores definidos, ações com prazo e responsável.", codigo: "TALENTO-#087", trilhaId: 1, status: "Pré-validado por IA", xp: 35, scoreIA: 85, feedbackIA: "Bom diagnóstico; detalhar ações por impacto.", fonteIA: "Gemini" }
+];
+
+try {
+  const salvas = JSON.parse(localStorage.getItem("vhs-submissoes") || "null");
+  if (Array.isArray(salvas) && salvas.length) submissoesHistorico = salvas;
+} catch (_) {}
+
+function mesclarPorId(base, recebidos) {
+  if (!Array.isArray(recebidos) || !recebidos.length) return base;
+  const mapa = new Map((base || []).map((item) => [item.id ?? item.codigo, item]));
+  recebidos.forEach((item) => {
+    const chave = item.id ?? item.codigo;
+    mapa.set(chave, { ...(mapa.get(chave) || {}), ...item });
+  });
+  return [...mapa.values()];
+}
+
+async function inicializar() {
+  try {
+    const health = await fetch(API + "/actuator/health");
+    if (health.ok) {
+      apiOnline = true;
+      const [desafios, vagas] = await Promise.all([
+        fetch(API + "/api/desafios").then((r) => r.json()),
+        fetch(API + "/api/vagas").then((r) => r.json())
+      ]);
+      DATA.desafios = mesclarPorId(DATA.desafios, desafios);
+      DATA.vagas = mesclarPorId(DATA.vagas, vagas);
+    }
+  } catch (_) {
+    apiOnline = false;
+  }
+
+  try {
+    const s = await fetch("/data/seed.json").then((r) => r.json());
+    DATA.talentos = mesclarPorId(DATA.talentos, s && s.talentos);
+    DATA.vagas = mesclarPorId(DATA.vagas, s && s.vagas);
+    DATA.trilhas = mesclarPorId(DATA.trilhas, s && s.trilhas);
+    if (s && Array.isArray(s.desafios)) DATA.desafios = mesclarPorId(DATA.desafios, s.desafios);
+  } catch (_) {
+    try {
+      const s2 = await fetch("../data/seed.json").then((r) => r.json());
+      DATA.talentos = mesclarPorId(DATA.talentos, s2 && s2.talentos);
+      DATA.vagas = mesclarPorId(DATA.vagas, s2 && s2.vagas);
+      DATA.trilhas = mesclarPorId(DATA.trilhas, s2 && s2.trilhas);
+      if (s2 && Array.isArray(s2.desafios)) DATA.desafios = mesclarPorId(DATA.desafios, s2.desafios);
+    } catch (_) {}
+  }
+
+  const fonteEl = document.getElementById("fonte");
+  if (fonteEl) {
+    fonteEl.textContent = apiOnline
+      ? "● API conectada · 20 vagas · 14 trilhas"
+      : "● Modo local · base de demonstração";
+  }
+
+  renderTudo();
+  carregarSessaoSalva();
+}
+
+function fmtPct(val) {
+  return String(val).replace(".", ",");
+}
+
+function calcularMatch(talento) {
+  if (typeof talento.match === "number") return talento.match;
+  const comps = (talento.competencias || []).filter((c) => c.validada !== false);
+  if (!comps.length) return 0;
+  const soma = comps.reduce((acc, c) => acc + Number(c.proficiencia || 0), 0);
+  return Math.round((soma / comps.length) * 10) / 10;
+}
+
+function trilhasRelacionadasConcluidas(talento, vaga) {
+  const relacionadas = (vaga && vaga.trilhasRelacionadas) || [];
+  const feitas = (talento && talento.trilhasIds) || [];
+  return relacionadas.filter((id) => feitas.includes(id)).length;
+}
+
+function aderenciaVaga(talento, vaga) {
+  const requisitos = (vaga && vaga.requisitos) || (VAGA_DETALHE[vaga && vaga.id] || {}).requisitos || [];
+  const comps = {};
+  (talento.competencias || []).forEach((c) => { comps[c.nome] = c.proficiencia; });
+  let soma = 0, pesos = 0;
+  requisitos.forEach(([nome, peso]) => { soma += (comps[nome] || 0) * peso; pesos += peso; });
+  const cobertura = pesos ? soma / pesos : 0;
+  const trilhasFeitas = trilhasRelacionadasConcluidas(talento, vaga);
+  const totalTrilhas = ((vaga && vaga.trilhasRelacionadas) || []).length || 1;
+  const bonusTrilhas = (trilhasFeitas / totalTrilhas) * 15;
+  const bonusLocal = vaga && talento.municipio === vaga.municipio ? 3 : vaga && talento.estado === vaga.estado ? 2 : vaga && vaga.modalidade === "remoto" ? 1 : 0;
+  const score = Math.round((calcularMatch(talento) * 0.55 + cobertura * 0.30 + bonusTrilhas + bonusLocal) * 10) / 10;
+  return Math.min(99, score);
+}
+
+function obterRankingOrdenado() {
+  return DATA.talentos
+    .map((t) => ({ ...t, match: calcularMatch(t) }))
+    .sort((a, b) => b.match - a.match || (b.trilhasConcluidas || 0) - (a.trilhasConcluidas || 0));
+}
+
+function obterTalentoAtivo() {
+  return DATA.talentos.find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
+}
+
+// Gráfico Radar Holográfico com nós luminosos e gradiente
+function radarSVG(talento, holo = false) {
+  const map = {};
+  (talento.competencias || []).forEach((c) => {
+    map[c.nome] = c.proficiencia;
+  });
+
+  const valores = [
+    map["Análise de Dados"] || map["Automação"] || 86,
+    map["Eficiência Energética"] || map["Energia Solar"] || 80,
+    map["Organização"] || 95,
+    map["Resolução de Problemas"] || 88,
+    map["Comunicação"] || 96
+  ];
+
+  const cx = 150;
+  const cy = 122;
+  const R = 82;
+  const labels = ["Técnica", "Verde/ESG", "Organização", "Resolução", "Comunicação"];
+  const uid = holo ? "holo" : "std";
+
+  const ponto = (idx, raioPct) => {
+    const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+    return [
+      (cx + Math.cos(ang) * R * (raioPct / 100)).toFixed(1),
+      (cy + Math.sin(ang) * R * (raioPct / 100)).toFixed(1)
+    ];
+  };
+
+  const grades = [25, 50, 75, 100]
+    .map((nivel) => {
+      const pts = labels.map((_, i) => ponto(i, nivel).join(",")).join(" ");
+      return `<polygon points="${pts}" fill="none" stroke="rgba(52,211,153,0.22)" stroke-width="1" />`;
+    })
+    .join("");
+
+  const eixos = labels
+    .map((_, i) => {
+      const [x, y] = ponto(i, 100);
+      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(34,211,238,0.22)" stroke-width="1" />`;
+    })
+    .join("");
+
+  const poligono = valores.map((v, i) => ponto(i, v).join(",")).join(" ");
+
+  const pontosLuminosos = valores
+    .map((v, i) => {
+      const [x, y] = ponto(i, v);
+      return `
+        <circle cx="${x}" cy="${y}" r="6" fill="rgba(52,211,153,0.28)" />
+        <circle cx="${x}" cy="${y}" r="3.4" fill="#34d399" stroke="#ffffff" stroke-width="1" />
+      `;
+    })
+    .join("");
+
+  const textos = labels
+    .map((lbl, i) => {
+      const [x, y] = ponto(i, 123);
+      return `<text x="${x}" y="${y}" fill="currentColor" opacity="0.78" font-size="11" font-weight="700" text-anchor="middle">${lbl}</text>`;
+    })
+    .join("");
+
+  return `
+    <svg viewBox="0 0 300 248" width="100%" style="max-width:330px;overflow:visible">
+      <defs>
+        <linearGradient id="radarGrad-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#34d399" stop-opacity="0.38" />
+          <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.24" />
+        </linearGradient>
+      </defs>
+      ${grades}
+      ${eixos}
+      <polygon points="${poligono}" fill="url(#radarGrad-${uid})" stroke="#34d399" stroke-width="2.2" />
+      ${pontosLuminosos}
+      ${textos}
+    </svg>
+  `;
+}
+
+function renderTudo() {
+  const rank = obterRankingOrdenado();
+  const ativo = obterTalentoAtivo();
+
+  const kpiTal = document.getElementById("kpi-talentos");
+  if (kpiTal) kpiTal.textContent = `${DATA.talentos.length}+`;
+
+  const kpiVagas = document.getElementById("kpi-vagas");
+  if (kpiVagas) kpiVagas.textContent = String(DATA.vagas.length);
+
+  const recTotal = document.getElementById("rec-total-talentos");
+  if (recTotal) recTotal.textContent = String(DATA.talentos.length);
+
+  const funilRanq = document.getElementById("funil-ranq");
+  if (funilRanq) funilRanq.textContent = String(DATA.talentos.length);
+
+  const rHero = document.getElementById("radar-hero-holo");
+  if (rHero) rHero.innerHTML = radarSVG(rank[0], true);
+
+  const rl = document.getElementById("radar-landing");
+  if (rl) rl.innerHTML = radarSVG(rank[0]);
+
+  const rt = document.getElementById("radar-talento");
+  if (rt) rt.innerHTML = radarSVG(ativo);
+
+  const saud = document.getElementById("talento-saudacao");
+  if (saud) {
+    saud.textContent = `Olá, ${ativo.codigo} (${ativo.municipio}, ${ativo.estado}). Seu potencial conecta você a oportunidades reais.`;
+  }
+
+  const xpTxt = document.getElementById("xptext");
+  if (xpTxt) xpTxt.textContent = `${ativo.xp} / 500 XP`;
+
+  const xpBar = document.getElementById("xpbar");
+  if (xpBar) xpBar.style.width = `${Math.min(100, Math.round((ativo.xp / 500) * 100))}%`;
+
+  const xpFaltam = document.getElementById("xp-faltam");
+  if (xpFaltam) xpFaltam.textContent = `Faltam ${Math.max(0, 500 - ativo.xp)} XP para o próximo nível.`;
+
+  const scoresEl = document.getElementById("scores-categorias");
+  if (scoresEl) {
+    const m = calcularMatch(ativo);
+    const eixos = [
+      ["Técnica", Math.min(99, Math.round(m - 4))],
+      ["Verde / ESG", Math.min(99, Math.round(m - 7))],
+      ["Sócio-emocional", Math.min(99, Math.round(m))]
+    ];
+    scoresEl.innerHTML = eixos
+      .map(([nome, nota]) => `<div class="mini-score-card"><small>${nome}</small><strong>${nota} <small>/100</small></strong></div>`)
+      .join("");
+  }
+
+  const compBars = document.getElementById("comp-bars");
+  if (compBars) {
+    compBars.innerHTML = (ativo.competencias || [])
+      .map((c) => `<div class="bar-row"><span>${c.nome}</span><div class="progress-track"><div class="progress-fill" style="width:${c.proficiencia}%"></div></div><strong>${c.proficiencia}%</strong></div>`)
+      .join("");
+  }
+
+  popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
+  renderVagasTalento();
+  renderTrilhas();
+  renderDesafios();
+  selecionarDesafio(desafioSelecionadoId);
+  renderVagas();
+  renderCandidaturas();
+  renderRanking();
+  renderKanban();
+}
+
+function renderVagasTalento() {
+  const el = document.getElementById("vagas-talento");
+  if (!el) return;
+  const ativo = obterTalentoAtivo();
+
+  const listaVagasPainel = (estadoSelecionadoTalento !== "TODOS"
+    ? DATA.vagas.filter((v) => !v.estado || v.estado === estadoSelecionadoTalento)
+    : DATA.vagas.slice()
+  )
+    .sort((a, b) => trilhasRelacionadasConcluidas(ativo, b) - trilhasRelacionadasConcluidas(ativo, a))
+    .slice(0, 6);
+
+  const nv = document.getElementById("nvagas");
+  if (nv) nv.textContent = String(listaVagasPainel.length).padStart(2, "0");
+
+  el.innerHTML = listaVagasPainel
+    .map((v, idx) => {
+      const det = VAGA_DETALHE[v.id] || { tags: ["Competência Validada", "ESG"] };
+      const pct = aderenciaVaga(ativo, v);
+      return `
+        <div class="job-match-card ${idx === 0 ? "featured" : ""}">
+          <div>
+            <h3 style="margin:0 0 4px">${v.titulo}</h3>
+            <p class="muted-sm" style="margin:0">${v.empresa} · ${v.municipio}, ${v.estado || "RS"} · ${v.modalidade}</p>
+            <div class="chip-row">
+              ${det.tags.map((t, i) => `<span class="${i === 1 ? "chip-green" : "chip-blue"}">${t}</span>`).join("")}
+            </div>
+            <p class="muted-sm" style="margin:12px 0 0">${trilhasRelacionadasConcluidas(ativo, v)}/${(v.trilhasRelacionadas || []).length} trilhas relacionadas concluídas · quem fez mais trilhas relacionadas tem maior destaque no match.</p>
+          </div>
+          <div class="job-match-right">
+            <div class="match-pill-box">
+              <strong>${fmtPct(pct)}%</strong>
+              <span>ADERÊNCIA À VAGA</span>
+            </div>
+            <button class="btn-primary-sm" onclick="verVagaModal(${v.id})">Ver Detalhes</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderTrilhas() {
+  const el = document.getElementById("trilhas-lista");
+  if (!el) return;
+  const ativo = obterTalentoAtivo();
+  const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
+  const trilhas = (DATA.trilhas || []).slice().sort((a, b) => {
+    const combinaA = compsAtivo.includes(a.competencia) || (ativo.trilhasIds || []).includes(a.id) ? 1 : 0;
+    const combinaB = compsAtivo.includes(b.competencia) || (ativo.trilhasIds || []).includes(b.id) ? 1 : 0;
+    return combinaB - combinaA;
+  });
+  el.innerHTML = trilhas
+    .map((tr) => {
+      const feita = (ativo.trilhasIds || []).includes(tr.id);
+      const combina = compsAtivo.includes(tr.competencia);
+      const desafio = (DATA.desafios || []).find((d) => d.trilhaId === tr.id);
+      return `<div class="desafio-card">
+        <div class="card-top-row"><strong>${tr.titulo}</strong>
+        <span class="${feita ? "pill-green-soft" : combina ? "pill-blue-soft" : "scale-pill"}">${feita ? "✓ Concluída" : combina ? "★ Combina com seu perfil" : tr.area}</span></div>
+        <p class="muted-sm">${tr.area} · ${tr.duracaoHoras}h · +${tr.xp} XP · valida ${tr.competencia}</p>
+        <p class="muted-sm"><a href="${tr.youtube}" target="_blank" rel="noopener">▶ Assistir no YouTube sobre o tema</a></p>
+        ${desafio ? `<p class="muted-sm"><strong>Desafio da trilha:</strong> ${desafio.titulo} (+${desafio.xpRecompensa} XP) · <a href="#" onclick="selecionarDesafio(${desafio.id}); return false;">Abrir desafio ↓</a></p>` : ""}
+      </div>`;
+    })
+    .join("");
+}
+
+function renderDesafios() {
+  const container = document.getElementById("desafios");
+  if (!container) return;
+
+  const ft = document.getElementById("filtro-trilha")?.value || "";
+  const fs = document.getElementById("filtro-status")?.value || "";
+
+  const lista = DATA.desafios.filter((d) => {
+    const st = d.status || (d.id === 101 ? "Aprovado" : "Pendente");
+    return (!ft || String(d.trilhaId) === ft) && (!fs || st === fs);
+  });
+
+  const countEl = document.getElementById("arena-count");
+  if (countEl) countEl.textContent = `${String(lista.length).padStart(2, "0")} desafios`;
+
+  container.innerHTML = lista
+    .map((d) => {
+      const det = DESAFIO_DETALHE[d.id] || {
+        categoria: "Verde / ESG",
+        nivel: "Nível 2",
+        objetivo: "Execute o micro-desafio prático e envie o link da entrega."
+      };
+      const st = d.status || (d.id === 101 ? "Aprovado" : "Pendente");
+      const sel = d.id === desafioSelecionadoId ? "selected" : "";
+      return `
+        <div class="desafio-card ${sel}" onclick="selecionarDesafio(${d.id})">
+          <div class="card-top-row">
+            <span class="muted-caps">DESAFIO ${d.id}</span>
+            <span class="scale-pill">${det.nivel}</span>
+          </div>
+          <h3 style="margin:10px 0 6px">${d.titulo}</h3>
+          <p class="muted-sm" style="margin:0 0 12px">${det.objetivo}</p>
+          <div class="card-top-row">
+            <span class="pill-green-soft">${det.categoria}</span>
+            <strong class="xp-green-text">+${d.xpRecompensa} XP</strong>
+          </div>
+          <div class="card-bottom-line">
+            <span class="status-badge ${st === "Aprovado" ? "ok" : "warn"}">${st}</span>
+            <span class="link-green">${st === "Aprovado" ? "Ver entrega →" : "Abrir entrega →"}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function selecionarDesafio(id) {
+  desafioSelecionadoId = id;
+  const d = DATA.desafios.find((x) => x.id === id) || DATA.desafios[0];
+  if (!d) return;
+  const det = DESAFIO_DETALHE[d.id] || {
+    categoria: "Verde / ESG",
+    duracao: "40 min",
+    nivel: "Nível 2",
+    objetivo: "Conclua o desafio prático e envie a URL pública para validação.",
+    passos: ["Realize a atividade prática.", "Documente os indicadores.", "Envie o link abaixo."]
+  };
+
+  const setText = (elId, txt) => {
+    const el = document.getElementById(elId);
+    if (el) el.textContent = txt;
+  };
+
+  setText("drawer-kicker", `ENTREGA DO DESAFIO ${d.id}`);
+  setText("drawer-xp", `+${d.xpRecompensa} XP`);
+  setText("drawer-cat", det.categoria);
+  setText("drawer-meta", `${det.nivel} · ${det.duracao}`);
+  setText("drawer-subtitulo", d.titulo);
+  setText("drawer-objetivo", det.objetivo);
+
+  const passosEl = document.getElementById("drawer-passos");
+  if (passosEl) {
+    passosEl.innerHTML = det.passos.map((p) => `<li>${p}</li>`).join("");
+  }
+
+  renderDesafios();
+}
+
+const CRITERIOS_IA = {
+  101: ["consumo", "kwh", "solar", "economia", "melhoria"],
+  102: ["impacto", "indicador", "ação", "prazo", "responsável"],
+  103: ["indicador", "gráfico", "média", "conclusão", "painel"]
+};
+
+function analisarEntregaIA(desafio, resumo, url) {
+  const texto = String(resumo || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const criterios = CRITERIOS_IA[desafio.id] || ["indicador", "ação", "resultado", "prazo"];
+  const atendidos = criterios.filter((c) => texto.includes(c.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  const temNumero = /\d/.test(texto);
+  const temLink = /^https?:\/\/.+\..+/.test(String(url || ""));
+  let score = Math.round((atendidos.length / criterios.length) * 60);
+  if (texto.length >= 120) score += 15;
+  else if (texto.length >= 60) score += 8;
+  if (temNumero) score += 15;
+  if (temLink) score += 10;
+  score = Math.min(100, score);
+  const faltando = criterios.filter((c) => !atendidos.includes(c));
+  if (faltando.length) score = Math.min(score, 74);
+  if (atendidos.length * 2 < criterios.length) score = Math.min(score, 49);
+  const veredito = score >= 75 ? "Recomendado para aprovação" : score >= 50 ? "Revisar antes de aprovar" : "Entrega incompleta";
+  return {
+    score,
+    veredito,
+    atendidos,
+    faltando,
+    temNumero,
+    temLink,
+    feedback: faltando.length ? `Faltou evidenciar: ${faltando.join(", ")}.` : "Todos os critérios do desafio foram evidenciados no resumo."
+  };
+}
+
+async function validarComIA() {
+  const d = DATA.desafios.find((x) => x.id === desafioSelecionadoId) || DATA.desafios[0];
+  const resumo = document.getElementById("drawer-texto")?.value || "";
+  const url = document.getElementById("drawer-url")?.value || "";
+  let analise = analisarEntregaIA(d, resumo, url);
+  if (apiOnline) {
+    try {
+      const resp = await fetch(API + "/api/validacao-ia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ desafioId: d.id, resumo, urlEntrega: url })
+      });
+      if (resp.ok) analise = await resp.json();
+    } catch (_) {}
+  }
+  const el = document.getElementById("ia-resultado");
+  if (el) {
+    const linkInfo = analise.linkAnalise;
+    const linkTxt = linkInfo ? (linkInfo.valido === false ? "inválido" : linkInfo.relevante === false ? "genérico ou sem relação com o desafio, revisar" : "válido") : (analise.temLink ? "válido" : "inválido ou ausente");
+    const rotulo = analise.score >= 75 ? "Critérios atendidos" : "Estrutura detectada no texto (palavras-chave)";
+    const faltTxt = (analise.faltando || []).length ? ` · Faltou evidenciar: ${analise.faltando.join(", ")}` : "";
+    el.innerHTML = `<div class="drawer-box" style="margin-bottom:12px">
+      <strong>🤖 Pré-validação por IA: ${analise.score}/100 — ${analise.veredito}</strong>
+      <p class="muted-sm" style="margin:8px 0 0">${analise.feedback}</p>
+      <p class="muted-sm" style="margin:4px 0 0">${rotulo}: ${(analise.atendidos || []).join(", ") || "nenhuma ainda"}${faltTxt} · Números no texto: ${analise.temNumero ? "sim" : "não"} · Link: ${linkTxt}</p>
+      <p class="muted-sm" style="margin:4px 0 0">A IA recomenda; o mentor confirma a aprovação final e libera o XP.</p>
+    </div>`;
+  }
+  return analise;
+}
+
+async function enviarDrawer() {
+  const urlInput = document.getElementById("drawer-url");
+  const textoInput = document.getElementById("drawer-texto");
+  const url = (urlInput?.value || "").trim() || "https://github.com/talento/entrega-verdehubskills";
+  const d = DATA.desafios.find((x) => x.id === desafioSelecionadoId) || DATA.desafios[0];
+
+  if (apiOnline) {
+    try {
+      await fetch(API + "/api/submissoes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ talentoId: 2, desafioId: d.id, urlEntrega: url })
+      });
+    } catch (_) {}
+  }
+
+  const analiseIA = await validarComIA();
+  submissoesHistorico.unshift({
+    desafioId: d.id,
+    titulo: d.titulo,
+    url,
+    resumo: textoInput?.value || "",
+    codigo: obterTalentoAtivo()?.codigo || "TALENTO-#087",
+    trilhaId: d.trilhaId,
+    status: analiseIA.score >= 75 ? "Pré-validado por IA" : "Pendente",
+    xp: d.xpRecompensa,
+    scoreIA: analiseIA.score,
+    feedbackIA: analiseIA.feedback,
+    fonteIA: analiseIA.fonte || "critérios"
+  });
+  salvarEstado();
+  renderEntregasRecrutador();
+
+  if (urlInput) urlInput.value = "";
+  if (textoInput) textoInput.value = "";
+
+  mostrarToast(`Entrega do desafio ${d.id} pré-validada pela IA (${analiseIA.score}/100: ${analiseIA.veredito}). Mentor confirma a aprovação final.`);
+}
+
+function renderVagas() {
+  const container = document.getElementById("vagas");
+  if (!container) return;
+
+  const busca = (document.getElementById("busca-vaga")?.value || "").toLowerCase();
+  const cidade = document.getElementById("filtro-cidade")?.value || "";
+  const modal = document.getElementById("filtro-modal")?.value || "";
+
+  const filtradas = DATA.vagas.filter((v) => {
+    const matchTexto = !busca || `${v.titulo} ${v.empresa}`.toLowerCase().includes(busca);
+    const matchCidade = !cidade || v.municipio.toLowerCase().includes(cidade.toLowerCase());
+    const matchModal = !modal || v.modalidade.toLowerCase() === modal.toLowerCase();
+    return matchTexto && matchCidade && matchModal;
+  });
+
+  filtradas.sort((a, b) => aderenciaVaga(obterTalentoAtivo(), b) - aderenciaVaga(obterTalentoAtivo(), a));
+  const contagem = document.getElementById("vagas-contagem");
+  if (contagem) {
+    contagem.innerHTML = `<strong>${filtradas.length} oportunidades</strong> ${cidade ? `em ${cidade}` : "em todas as cidades"}`;
+  }
+
+  container.innerHTML = filtradas.length
+    ? filtradas
+        .map((v, idx) => {
+          const det = VAGA_DETALHE[v.id] || {
+            descricao: "Oportunidade aberta com triagem inicial às cegas por competências.",
+            tags: ["Competências Validadas", "ESG"]
+          };
+          const pct = aderenciaVaga(obterTalentoAtivo(), v);
+          return `
+            <div class="surface-card">
+              <div class="card-top-row">
+                <span class="muted-sm"><strong>${v.empresa}</strong></span>
+                <span class="pill-green-soft">${idx === 0 ? "★ Mais combina · " : ""}${fmtPct(pct)}% de aderência</span>
+              </div>
+              <h3 style="margin:10px 0 4px;font-size:18px">${v.titulo}</h3>
+              <p class="muted-sm" style="margin:0 0 10px">${v.municipio}, ${v.estado || "RS"} · ${v.modalidade} · ${v.status}</p>
+              <p class="muted-sm">${det.descricao}</p>
+              <div class="chip-row">
+                ${det.tags.map((t) => `<span class="chip-blue">${t}</span>`).join("")}
+              </div>
+              <div class="card-bottom-line">
+                <button class="btn-outline-sm" onclick="verVagaModal(${v.id})">Ver requisitos</button>
+                <button class="btn-primary-sm" onclick="candidatarVaga(${v.id})">Candidatar-me →</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="surface-card"><p class="muted">Nenhuma vaga encontrada com os filtros selecionados.</p></div>`;
+}
+
+function verVagaModal(vagaId) {
+  const v = DATA.vagas.find((x) => x.id === vagaId);
+  if (!v) return;
+  const det = VAGA_DETALHE[v.id] || {
+    descricao: "Vaga com triagem às cegas baseada em competências validadas.",
+    requisitos: [["Eficiência Energética", 50], ["Análise de Dados", 50]]
+  };
+
+  abrirModal(`
+    <span class="pill-green-soft">VAGA #${v.id} · TRIAGEM ÀS CEGAS</span>
+    <h2 style="margin:10px 0 4px">${v.titulo}</h2>
+    <p class="muted">${v.empresa} · ${v.municipio}, ${v.estado || "RS"} · ${v.modalidade}</p>
+    <p style="margin:14px 0">${det.descricao}</p>
+    <h4>Competências exigidas</h4>
+    ${det.requisitos
+      .map(([nome, peso]) => `<div class="bar-row"><span>${nome}</span><div class="progress-track"><div class="progress-fill" style="width:${peso}%"></div></div><strong>peso ${peso}</strong></div>`)
+      .join("")}
+    <p class="muted-sm" style="margin-top:10px">Skill Match: média das proficiências validadas do talento.</p>
+    <div style="display:flex;gap:10px;margin-top:18px">
+      <button class="btn-primary-sm" onclick="fecharModal(); candidatarVaga(${v.id})">Candidatar-me agora</button>
+    </div>
+  `);
+}
+
+function candidatarVaga(vagaId) {
+  const v = DATA.vagas.find((x) => x.id === vagaId);
+  const ativo = obterTalentoAtivo();
+  if (!ativo) return;
+  const jaCandidatado = entrevistas.some(
+    (e) => e.codigo === ativo.codigo && (e.vagaId === vagaId || String(e.vaga || "").startsWith(`Vaga ${vagaId} `))
+  );
+  if (jaCandidatado) {
+    mostrarToast(`Você (${ativo.codigo}) já possui candidatura registrada na Vaga ${vagaId}.`);
+    navegar("candidaturas-sec");
+    return;
+  }
+  entrevistas.unshift({
+    codigo: ativo.codigo,
+    nomeDesbloqueado: null,
+    vagaId,
+    vaga: `Vaga ${vagaId} · ${v ? v.titulo : "Oportunidade"}`,
+    status: "Em Triagem às Cegas",
+    observacao: "Identidade preservada até a solicitação de entrevista."
+  });
+  renderCandidaturas();
+  renderKanban();
+  salvarEstado();
+  mostrarToast(`Candidatura de ${ativo.codigo} registrada para a Vaga ${vagaId}!`);
+  navegar("candidaturas-sec");
+}
+
+function renderCandidaturas() {
+  const el = document.getElementById("candidaturas");
+  if (!el) return;
+
+  const ativo = obterTalentoAtivo();
+  const minhasCandidaturas = ativo ? entrevistas.filter((item) => item.codigo === ativo.codigo) : [];
+
+  if (!minhasCandidaturas.length) {
+    el.innerHTML = `
+      <div class="surface-card">
+        <p class="muted" style="margin:0">
+          Você (${ativo ? ativo.codigo : "Talento"}) ainda não possui candidaturas registradas. Explore as vagas disponíveis para se candidatar.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  el.innerHTML = minhasCandidaturas
+    .map(
+      (item) => `
+      <div class="surface-card" style="margin-bottom:14px">
+        <div class="card-top-row">
+          <div>
+            <span class="muted-sm">${item.vaga}</span>
+            <h3 style="margin:4px 0">${item.codigo}</h3>
+          </div>
+          <span class="pill-blue-soft">${item.status}</span>
+        </div>
+        <p class="muted-sm" style="margin:8px 0 0">${item.observacao}</p>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function renderRanking() {
+  const cidadeFiltro = document.getElementById("filtro-cidade-ranking")?.value || "";
+  let lista = obterRankingOrdenado();
+  if (cidadeFiltro) {
+    lista = lista.filter((t) => t.municipio.toLowerCase().includes(cidadeFiltro.toLowerCase()));
+  }
+
+  const montarTabela = (itens, limite) => `
+    <table>
+      <thead>
+        <tr>
+          <th>Posição</th>
+          <th>Perfil anônimo</th>
+          <th>Cidade</th>
+          <th>XP</th>
+          <th>Trilhas concluídas</th>
+          <th>Skill Match</th>
+          <th>Aderência à vaga</th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${itens
+          .slice(0, limite)
+          .map(
+            (t, idx) => `
+          <tr class="${idx < 3 ? "top-row" : ""}">
+            <td><strong>#${idx + 1}</strong></td>
+            <td>
+              <strong>${t.codigo}</strong><br />
+              <small class="muted">${(t.competencias || []).map((c) => c.nome).join(" · ")}</small>
+            </td>
+            <td>${t.municipio}, ${t.estado || "RS"}</td>
+            <td>${t.xp} XP</td>
+            <td><strong>${t.trilhasConcluidas || 0}</strong> de 10 trilhas</td>
+            <td><strong class="xp-green-text">${fmtPct(t.match)}%</strong></td>
+            <td><strong>${fmtPct(aderenciaVaga(t, DATA.vagas.find((v) => v.id === vagaRankingId) || DATA.vagas[0]))}%</strong></td>
+            <td>
+              <button class="btn-primary-sm" onclick="solicitarEntrevista('${t.codigo}')">Solicitar Entrevista →</button>
+            </td>
+          </tr>
+        `
+          )
+          .join("")}
+      </tbody>
+    </table>
+    <p class="muted-sm" style="margin-top:12px">
+      Triagem às cegas: o recrutador vê só código, cidade, XP, trilhas e Skill Match. Exibindo ${Math.min(limite, itens.length)} de ${itens.length} talentos.
+    </p>
+  `;
+
+  const resumoEl = document.getElementById("ranking-resumo");
+  if (resumoEl) resumoEl.innerHTML = montarTabela(lista, 5);
+
+  const completoEl = document.getElementById("ranking");
+  if (completoEl) completoEl.innerHTML = montarTabela(lista, Math.max(20, Math.min(25, lista.length)));
+}
+
+async function solicitarEntrevista(codigo) {
+  const talento = DATA.talentos.find((t) => t.codigo === codigo);
+  let nomeLiberado = talento ? talento.nome : "Talento Demonstrativo";
+
+  if (apiOnline) {
+    try {
+      const resp = await fetch(API + "/api/recrutamento/solicitar-entrevista", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vagaId: vagaRankingId, talentoCodigo: codigo })
+      });
+      if (resp.ok) {
+        const json = await resp.json();
+        if (json.nomeCompleto) nomeLiberado = json.nomeCompleto;
+      }
+    } catch (_) {}
+  }
+
+  entrevistas.unshift({
+    codigo,
+    nomeDesbloqueado: nomeLiberado,
+    vaga: `Vaga ${vagaRankingId}`,
+    status: "Aguardando agendamento",
+    observacao: `Identidade desbloqueada após solicitação de entrevista: ${nomeLiberado}`
+  });
+
+  const statEnt = document.getElementById("stat-entrevistas");
+  if (statEnt) statEnt.textContent = String(entrevistas.length);
+  const funilEnt = document.getElementById("funil-ent");
+  if (funilEnt) funilEnt.textContent = String(entrevistas.length);
+
+  salvarEstado();
+  renderKanban();
+  renderCandidaturas();
+  mostrarToast(`Entrevista solicitada para ${codigo}! Identidade desbloqueada: ${nomeLiberado}.`);
+  trocarAbaRecrutador("entrevistas");
+}
+
+function contatoTalento(codigo) {
+  const talento = DATA.talentos.find((x) => x.codigo === codigo);
+  const numero = codigo.replace("TALENTO-#", "");
+  return {
+    email: talento?.email || `talento${numero}@exemplo.com.br`,
+    telefone: talento?.telefone || `(51) 98000-${String(numero).padStart(4, "0")}`
+  };
+}
+
+function agendarRapido(codigo, vaga, dias, hora) {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  d.setHours(hora, 0, 0, 0);
+  const item = entrevistas.find((e) => e.codigo === codigo && e.vaga === vaga);
+  if (!item) return;
+  item.status = "Entrevista Confirmada";
+  item.agendamento = d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  salvarEstado();
+  renderKanban();
+  mostrarToast(`Entrevista de ${codigo} agendada para ${item.agendamento}.`);
+}
+
+function agendarPersonalizado(codigo, vaga, uid) {
+  const diaOffset = Number(document.getElementById(`dia-${uid}`)?.value || 0);
+  const hora = Number(document.getElementById(`hora-${uid}`)?.value || 14);
+  agendarRapido(codigo, vaga, diaOffset, hora);
+}
+
+function gerarOpcoesDiasFuturos() {
+  const opts = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    const rotulo = i === 0 ? "Hoje" : i === 1 ? "Amanhã" : d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+    opts.push(`<option value="${i}">${rotulo}</option>`);
+  }
+  return opts.join("");
+}
+
+function decidirCandidato(codigo, vaga, aprovado) {
+  const item = entrevistas.find((e) => e.codigo === codigo && e.vaga === vaga);
+  if (!item) return;
+  item.status = "Concluída / Contratada";
+  item.decisao = aprovado ? "Aprovado" : "Não aprovado";
+  salvarEstado();
+  renderKanban();
+  mostrarToast(aprovado ? `${codigo} aprovado(a) e contratado(a).` : `${codigo} não aprovado(a) nesta vaga.`);
+}
+
+function renderKanban() {
+  const el = document.getElementById("kanban");
+  if (!el) return;
+
+  const colunas = {
+    "Aguardando agendamento": [],
+    "Entrevista Confirmada": [],
+    "Concluída / Contratada": []
+  };
+
+  entrevistas.forEach((e) => {
+    if (!colunas[e.status]) return;
+    colunas[e.status].push(e);
+  });
+
+  el.innerHTML = Object.entries(colunas)
+    .map(
+      ([titulo, itens]) => `
+      <div class="kanban-col">
+        <div class="card-top-row">
+          <strong>${titulo}</strong>
+          <span class="scale-pill">${String(itens.length).padStart(2, "0")}</span>
+        </div>
+        ${
+          itens.length
+            ? itens
+                .map((item, idx) => {
+                  const uid = `${item.codigo}-${idx}`.replace(/[^a-zA-Z0-9]/g, "");
+                  return `
+              <div class="kanban-card">
+                <span class="kicker-green">${item.codigo}</span>
+                <h4 style="margin:4px 0">${item.nomeDesbloqueado || "Identidade Protegida"}</h4>
+                <p class="muted-sm" style="margin:0 0 8px">${item.vaga}</p>
+                <small class="muted">${item.observacao}</small>
+                ${
+                  item.nomeDesbloqueado
+                    ? `<p class="muted-sm" style="margin-top:8px">📧 ${contatoTalento(item.codigo).email}<br>📱 ${contatoTalento(item.codigo).telefone}</p>`
+                    : ""
+                }
+                ${item.agendamento ? `<p class="pill-green-soft" style="margin-top:8px">🗓 ${item.agendamento}</p>` : ""}
+                ${item.decisao ? `<p class="muted-sm" style="margin-top:8px"><strong>Decisão: ${item.decisao}</strong></p>` : ""}
+                ${
+                  titulo === "Aguardando agendamento"
+                    ? `<div class="custom-scheduler-box">
+                        <span class="muted-caps">AGENDAR ENTREVISTA</span>
+                        <div class="quick-slots-row">
+                          <button class="btn-primary-sm" onclick="agendarRapido('${item.codigo}', '${item.vaga}', 0, 14)">Hoje 14:00</button>
+                          <button class="btn-outline-sm" onclick="agendarRapido('${item.codigo}', '${item.vaga}', 1, 10)">Amanhã 10:00</button>
+                          <button class="btn-outline-sm" onclick="agendarRapido('${item.codigo}', '${item.vaga}', 1, 15)">Amanhã 15:00</button>
+                        </div>
+                        <div class="custom-datetime-grid">
+                          <select id="dia-${uid}" aria-label="Escolher dia">${gerarOpcoesDiasFuturos()}</select>
+                          <select id="hora-${uid}" aria-label="Escolher horário">
+                            <option value="9">09:00</option>
+                            <option value="10">10:00</option>
+                            <option value="11">11:00</option>
+                            <option value="14" selected>14:00</option>
+                            <option value="15">15:00</option>
+                            <option value="16">16:00</option>
+                            <option value="17">17:00</option>
+                          </select>
+                          <button class="btn-outline-sm" onclick="agendarPersonalizado('${item.codigo}', '${item.vaga}', '${uid}')">OK</button>
+                        </div>
+                      </div>`
+                    : ""
+                }
+                ${
+                  titulo === "Entrevista Confirmada"
+                    ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+                        <button class="btn-primary-sm" onclick="decidirCandidato('${item.codigo}', '${item.vaga}', true)">Aprovar candidato</button>
+                        <button class="btn-outline-sm" onclick="decidirCandidato('${item.codigo}', '${item.vaga}', false)">Não aprovado</button>
+                      </div>`
+                    : ""
+                }
+              </div>
+            `;
+                })
+                .join("")
+            : `<p class="muted-sm" style="margin-top:14px">Nenhum candidato nesta etapa.</p>`
+        }
+      </div>
+    `
+    )
+    .join("");
+}
+
+function publicarVaga() {
+  const titulo = document.getElementById("nv-titulo")?.value.trim();
+  const empresa = document.getElementById("nv-empresa")?.value.trim() || "Nexo Tecnologia & Sustentabilidade";
+  const cidade = document.getElementById("nv-cidade")?.value.trim() || "Porto Alegre";
+  const modalidade = document.getElementById("nv-modal")?.value || "híbrido";
+
+  if (!titulo) {
+    mostrarToast("Informe o título da vaga antes de publicar.");
+    return;
+  }
+
+  const novoId = Math.max(...DATA.vagas.map((v) => v.id)) + 1;
+  DATA.vagas.push({ id: novoId, titulo, empresa, municipio: cidade, modalidade, status: "ativa" });
+
+  renderVagas();
+  popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
+  renderVagasTalento();
+  mostrarToast(`Vaga "${titulo}" publicada com sucesso (ID #${novoId})!`);
+  trocarAbaRecrutador("triagem");
+}
+
+function navegar(secaoId) {
+  if (ROTAS_TALENTO.includes(secaoId)) {
+    if (!sessaoAtual) {
+      abrirModalLogin("talento");
+      mostrarToast("Faça login como Talento (talento / talento) para acessar este painel.");
+      return;
+    }
+    if (sessaoAtual.role !== "talento") {
+      mostrarToast("Acesso negado: você está logado como Recrutador. Saia da sessão para entrar como Talento.");
+      return;
+    }
+  }
+
+  if (ROTAS_RECRUTADOR.includes(secaoId)) {
+    if (!sessaoAtual) {
+      abrirModalLogin("recrutador");
+      mostrarToast("Faça login como Recrutador (recrutador / recrutador) para acessar este portal.");
+      return;
+    }
+    if (sessaoAtual.role !== "recrutador") {
+      mostrarToast("Acesso negado: você está logado como Talento. Saia da sessão para entrar como Recrutador.");
+      return;
+    }
+  }
+
+  document.querySelectorAll(".view-section").forEach((sec) => sec.classList.add("hidden"));
+  const alvo = document.getElementById(secaoId);
+  if (alvo) alvo.classList.remove("hidden");
+
+  document.querySelectorAll(".mainnav button").forEach((btn) => {
+    btn.classList.toggle("ativo", btn.dataset.nav === secaoId);
+  });
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function trocarTalentoDemo(codigo) {
+  talentoAtivoCodigo = codigo;
+  const ativo = obterTalentoAtivo();
+  document.getElementById("header-nome").textContent = ativo.codigo;
+  document.getElementById("header-sub").textContent = `Talento · ${ativo.municipio}, ${ativo.estado || "RS"}`;
+  renderTudo();
+  carregarSessaoSalva();
+}
+
+function blocoCandidaturasHTML() {
+  const triagem = entrevistas.filter((e) => e.status === "Em Triagem às Cegas");
+  if (!triagem.length) return "";
+  const ranking = obterRankingOrdenado();
+  return (
+    `<article class="desafio-card" style="margin-bottom:12px"><strong>Candidaturas em triagem às cegas (${triagem.length})</strong>` +
+    triagem
+      .map((e) => {
+        const talento = DATA.talentos.find((x) => x.codigo === e.codigo);
+        const posicao = ranking.findIndex((x) => x.codigo === e.codigo) + 1;
+        const vaga = DATA.vagas.find((v) => v.id === e.vagaId);
+        const match = talento ? calcularMatch(talento) : 0;
+        const aderencia = talento && vaga ? aderenciaVaga(talento, vaga) : 0;
+        return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+          <p class="muted-sm"><strong>#${posicao} no ranking</strong> · ${e.codigo} · ${e.vaga || "Vaga " + e.vagaId}</p>
+          <p class="muted-sm">Skill Match ${fmtPct(match)}% · Aderência à vaga ${fmtPct(aderencia)}% · ${talento?.xp || 0} XP · ${(talento?.trilhasIds || []).length} trilhas concluídas · identidade preservada</p>
+          <button class="btn-primary-sm" onclick="solicitarEntrevistaCandidatura('${e.codigo}', ${e.vagaId})">Solicitar entrevista e desbloquear nome</button>
+        </div>`;
+      })
+      .join("") +
+    `</article>`
+  );
+}
+
+function solicitarEntrevistaCandidatura(codigo, vagaId) {
+  const talento = DATA.talentos.find((x) => x.codigo === codigo);
+  const candidatura = entrevistas.find((e) => e.codigo === codigo && e.vagaId === vagaId && e.status === "Em Triagem às Cegas");
+  if (!candidatura) return;
+  candidatura.status = "Aguardando agendamento";
+  candidatura.nomeDesbloqueado = talento?.nome || codigo;
+  candidatura.observacao = `Identidade desbloqueada após solicitação de entrevista: ${candidatura.nomeDesbloqueado}`;
+  salvarEstado();
+  renderEntregasRecrutador();
+  renderKanban();
+  mostrarToast(`Entrevista solicitada para ${codigo}. Nome desbloqueado: ${candidatura.nomeDesbloqueado}. Veja em Entrevistas (Kanban).`);
+  trocarAbaRecrutador("entrevistas");
+}
+
+function renderEntregasRecrutador() {
+  const el = document.getElementById("entregas-recrutador");
+  const visao = document.getElementById("candidaturas-recrutador-visao");
+  if (visao) {
+    visao.innerHTML = blocoCandidaturasHTML() || `<p class="muted-sm">Nenhuma candidatura em triagem ainda.</p>`;
+  }
+  if (!el) return;
+  el.innerHTML =
+    blocoCandidaturasHTML() +
+    submissoesHistorico
+      .map((s, i) => {
+        const trilha = DATA.trilhas.find((x) => x.id === s.trilhaId);
+        return `<article class="desafio-card" style="margin-bottom:12px">
+          <div class="card-top-row"><strong>${s.codigo || "TALENTO-#087"} · Desafio ${s.desafioId} — ${s.titulo}</strong>
+          <span class="badge-xp">${s.status}${s.scoreIA ? " · IA " + s.scoreIA + "/100" : ""}</span></div>
+          <p class="muted-sm">Trilha: ${trilha ? trilha.titulo : "—"}${trilha?.youtube ? ` · <a href="${trilha.youtube}" target="_blank" rel="noopener">Vídeo de apoio no YouTube</a>` : ""}</p>
+          <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:700">Ver entrega completa do talento</summary>
+          <pre style="white-space:pre-wrap;word-break:break-word;background:var(--surface-2);padding:12px;border-radius:8px;font-size:13px;max-height:420px;overflow:auto">${(s.resumo || "—").replace(/</g, "<")}</pre></details>
+          <p class="muted-sm">Link entregue pelo talento: <a href="${s.url}" target="_blank" rel="noopener">${s.url}</a></p>
+          ${s.feedbackIA ? `<p class="muted-sm">🤖 Pré-validação por IA (${s.fonteIA || "critérios"}): ${s.feedbackIA}</p>` : ""}
+          ${s.status !== "Aprovado" ? `<button class="btn-primary-sm" onclick="aprovarEntrega(${i})">Aprovar e liberar +${s.xp} XP</button> <button class="btn-outline-sm" onclick="rejeitarEntrega(${i})">Pedir correção</button>` : `<span class="pill-green-soft">Aprovado · +${s.xp} XP liberado</span>`}
+        </article>`;
+      })
+      .join("");
+}
+
+function rejeitarEntrega(i) {
+  if (submissoesHistorico[i]) submissoesHistorico[i].status = "Correção solicitada";
+  salvarEstado();
+  renderEntregasRecrutador();
+  mostrarToast("Correção solicitada ao talento. XP não liberado.");
+}
+
+function aprovarEntrega(i) {
+  if (submissoesHistorico[i]) submissoesHistorico[i].status = "Aprovado";
+  salvarEstado();
+  renderEntregasRecrutador();
+  mostrarToast("Entrega aprovada pelo recrutador/mentor. XP liberado para o talento.");
+}
+
+function trocarAbaRecrutador(tab) {
+  document.querySelectorAll(".rtab-pane").forEach((p) => p.classList.add("hidden"));
+  const pane = document.getElementById("rtab-" + tab);
+  if (pane) pane.classList.remove("hidden");
+  renderEntregasRecrutador();
+
+  document.querySelectorAll(".tab-pill").forEach((b) => {
+    b.classList.toggle("ativo", b.dataset.rtab === tab);
+  });
+}
+
+function mudarVagaRanking(id) {
+  vagaRankingId = Number(id);
+  renderRanking();
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const atual = html.getAttribute("data-theme") || "dark";
+  const proximo = atual === "dark" ? "light" : "dark";
+  html.setAttribute("data-theme", proximo);
+  const btn = document.getElementById("btn-tema");
+  if (btn) btn.textContent = proximo === "dark" ? "Tema claro" : "Modo escuro";
+}
+
+function toggleNotif() {
+  mostrarToast("2 notificações: Desafio 101 aprovado (+25 XP) · Triagem às cegas ativa na Vaga 10.");
+}
+
+function mostrarToast(texto) {
+  const area = document.getElementById("toast-area");
+  if (!area) return;
+  area.innerHTML = `
+    <div class="toast-banner">
+      <span>${texto}</span>
+      <button class="btn-outline-sm" onclick="this.parentElement.remove()">Fechar</button>
+    </div>
+  `;
+}
+
+function abrirModal(html) {
+  document.getElementById("modal-box").innerHTML =
+    html + `<div style="margin-top:16px;text-align:right"><button class="btn-outline-sm" onclick="fecharModal()">Fechar</button></div>`;
+  document.getElementById("modal").classList.remove("hidden");
+}
+
+function fecharModal() {
+  document.getElementById("modal").classList.add("hidden");
+}
+
+document.addEventListener("DOMContentLoaded", inicializar);
+
+// ===== Diferenciais VerdeHubSkills =====
+function vagaQueMaisCombina() {
+  const ativo = obterTalentoAtivo();
+  return [...DATA.vagas].sort((a, b) => aderenciaVaga(ativo, b) - aderenciaVaga(ativo, a))[0];
+}
+
+async function explicarMatchIA() {
+  const ativo = obterTalentoAtivo();
+  const vaga = vagaQueMaisCombina();
+  const comps = (ativo.competencias || []).map((c) => `${c.nome} ${c.proficiencia}`);
+  const concluidas = ativo.trilhasIds || [];
+  const proxima =
+    DATA.trilhas.find((tr) => !concluidas.includes(tr.id) && (vaga.trilhasRelacionadas || []).includes(tr.id)) ||
+    DATA.trilhas.find((tr) => !concluidas.includes(tr.id));
+  let texto = `Você combina com "${vaga.titulo}" (${aderenciaVaga(ativo, vaga)}% de aderência) porque validou ${comps.join(", ")} e concluiu ${concluidas.length} trilhas. Próxima trilha adaptativa recomendada: ${proxima ? proxima.titulo : "—"}, para fortalecer as competências que a vaga pede.`;
+  let fonte = "critérios";
+  if (apiOnline) {
+    try {
+      const resp = await fetch(API + "/api/explicar-match", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          codigo: ativo.codigo,
+          competencias: comps,
+          trilhasConcluidas: concluidas.length,
+          vaga: vaga.titulo,
+          aderencia: aderenciaVaga(ativo, vaga),
+          proximaTrilha: proxima?.titulo
+        })
+      });
+      if (resp.ok) {
+        const d = await resp.json();
+        texto = d.explicacao || texto;
+        fonte = d.fonte || fonte;
+      }
+    } catch (_) {}
+  }
+  document.getElementById("ia-match-resultado").innerHTML = `<div class="drawer-box"><strong>🤖 Por que você combina (${fonte})</strong><p class="muted-sm" style="margin-top:8px">${texto}</p>
+     <p class="muted-sm">Trilha adaptativa: comece por <strong>${proxima ? proxima.titulo : "—"}</strong>${proxima?.youtube ? ` · <a href="${proxima.youtube}" target="_blank" rel="noopener">vídeo de apoio</a>` : ""} e entregue o desafio dela na Arena.</p></div>`;
+}
+
+function mostrarCertificado() {
+  const ativo = obterTalentoAtivo();
+  const aprovadas = submissoesHistorico.filter((s) => s.status === "Aprovado");
+  const verificacao = `VerdeHubSkills|${ativo.codigo}|${(ativo.competencias || []).map((c) => c.nome + ":" + c.proficiencia).join(",")}|XP:${ativo.xp}`;
+  const qr = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + encodeURIComponent(verificacao);
+  document.getElementById("certificado-resultado").innerHTML = `<div class="drawer-box"><strong>Certificado verificável de competência comprovada</strong>
+     <p class="muted-sm" style="margin-top:8px">${ativo.codigo} · ${ativo.xp} XP · Competências validadas: ${(ativo.competencias || []).map((c) => c.nome + " " + c.proficiencia).join(", ")}</p>
+     <p class="muted-sm">Entregas aprovadas: ${aprovadas.map((s) => "Desafio " + s.desafioId).join(", ") || "nenhuma ainda"}</p>
+     <img src="${qr}" alt="QR code de verificação" width="160" height="160" style="background:#fff;padding:8px;border-radius:8px" />
+     <p class="muted-sm">A empresa escaneia o QR e confere código, competências, entregas e aprovação do mentor, mesmo fora da plataforma.</p></div>`;
+}
+
+async function entrevistaSimuladaIA() {
+  const vaga = vagaQueMaisCombina();
+  let perguntas = [
+    `Conte como você aplicaria suas competências validadas na vaga de ${vaga.titulo}.`,
+    "Descreva uma entrega prática sua, com métrica e resultado.",
+    "Qual trilha você faria a seguir para aumentar seu match, e por quê?"
+  ];
+  let fonte = "critérios";
+  if (apiOnline) {
+    try {
+      const resp = await fetch(API + "/api/entrevista-simulada", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vaga: vaga.titulo })
+      });
+      if (resp.ok) {
+        const d = await resp.json();
+        perguntas = d.perguntas || perguntas;
+        fonte = d.fonte || fonte;
+      }
+    } catch (_) {}
+  }
+  document.getElementById("entrevista-resultado").innerHTML = `<div class="drawer-box"><strong>Entrevista simulada com IA (${fonte}) — ${vaga.titulo}</strong>
+     <ol class="compact-steps" style="margin-top:8px">${perguntas.map((q) => `<li>${q}</li>`).join("")}</ol>
+     <textarea id="entrevista-resposta" rows="3" placeholder="Escreva sua resposta para a primeira pergunta..." style="width:100%;margin-top:8px"></textarea>
+     <button class="btn-primary-sm" style="margin-top:8px" onclick="avaliarRespostaEntrevista()">Avaliar minha resposta</button>
+     <div id="entrevista-feedback" style="margin-top:10px"></div></div>`;
+}
+
+function avaliarRespostaEntrevista() {
+  const texto = document.getElementById("entrevista-resposta")?.value || "";
+  const temMetrica = /\d/.test(texto);
+  const palavras = texto.toLowerCase().match(/[a-zà-ÿ]{3,}/g) || [];
+  const comVogal = palavras.filter((p) => /[aeiouáéíóú]/.test(p)).length;
+  const palavrasChave = ["entrega", "resultado", "metrica", "indicador", "competencia", "vaga", "desafio", "trilha", "projeto", "consumo", "energia", "dados", "equipe", "cliente", "processo"];
+  const temConteudo = palavrasChave.some((k) => texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(k));
+  const semSentido = palavras.length < 8 || comVogal / Math.max(1, palavras.length) < 0.6 || !temConteudo;
+  const feedback = semSentido
+    ? "Resposta sem conteúdo avaliável. Escreva frases completas contando sua entrega, com métrica e resultado."
+    : texto.length < 60
+      ? "Resposta curta. Detalhe a entrega, a métrica e o resultado."
+      : temMetrica
+        ? "Boa resposta: tem contexto e métrica. Feche ligando a entrega à vaga."
+        : "Boa estrutura, mas faltou métrica numérica para comprovar o resultado.";
+  document.getElementById("entrevista-feedback").innerHTML = `<p class="muted-sm">🤖 Feedback da IA: ${feedback}</p>`;
+}
+
+function publicarDesafioReal() {
+  const titulo = document.getElementById("desafio-real-titulo")?.value.trim();
+  if (!titulo) {
+    mostrarToast("Escreva o desafio real da empresa.");
+    return;
+  }
+  const novoId = Math.max(...DATA.desafios.map((d) => d.id)) + 1;
+  DATA.desafios.unshift({
+    id: novoId,
+    titulo,
+    descricao: "Desafio real publicado pela empresa. Entregue a solução como prova de trabalho.",
+    trilhaId: 1,
+    xpRecompensa: 50,
+    nivel: "Avançado",
+    duracao: "60 min",
+    categoria: "Empresa",
+    status: "Pendente"
+  });
+  mostrarToast(`Desafio real ${novoId} publicado na Arena: ${titulo}`);
+  if (typeof renderDesafios === "function") renderDesafios();
+}
