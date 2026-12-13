@@ -1690,3 +1690,18 @@ tr.top-row td {
     grid-template-columns: 1fr;
   }
 }
+/* Rodapé legal (Termos, Privacidade, Meus dados) */
+.rodape-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 28px;
+  margin-top: 24px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+.rodape-legal a { color: #86efac; text-decoration: none; font-weight: 600; }
+.rodape-legal a:hover { text-decoration: underline; }
+.rodape-legal .muted-sm { margin-left: auto; }

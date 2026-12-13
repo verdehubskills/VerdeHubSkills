@@ -64,6 +64,7 @@
             <span id="header-sub">Perfil Talento</span>
           </div>
           <span class="online-pulse" title="Sessão ativa"></span>
+          <button class="btn-outline-sm" onclick="abrirMeusDados()" title="Seus dados, consentimentos e exclusão (LGPD)" style="margin-left:4px;padding:4px 10px;font-size:12px">Meus dados</button>
           <button class="btn-outline-sm" onclick="fazerLogout()" style="margin-left:4px;padding:4px 10px;font-size:12px">Sair</button>
         </div>
       </div>
@@ -318,7 +319,7 @@
               Seu XP e suas competências começam em zero: o que conta aqui é trilha concluída e entrega aprovada.
             </p>
           </div>
-          <span class="pill-outline">0 XP</span>
+          <span class="pill-outline" id="passo-xp">0 XP</span>
         </div>
         <div class="mini-3-grid" style="margin-top:14px">
           <div class="mini-score-card">
@@ -818,6 +819,29 @@
     </div>
   </div>
 
+
+  <!-- LGPD: meus dados, consentimentos e exclusão da conta -->
+  <div id="lgpd-modal" class="modal hidden" onclick="if (event.target === this) fecharMeusDados()">
+    <div class="modal-box" style="max-width:560px">
+      <div class="card-top-row" style="margin-bottom:8px">
+        <span class="pill-green-soft">PRIVACIDADE · LGPD</span>
+        <button class="btn-outline-sm" onclick="fecharMeusDados()" style="padding:4px 10px">✕</button>
+      </div>
+      <h2 style="margin:6px 0 4px">Meus dados</h2>
+      <p class="muted-sm" style="margin-bottom:14px">Lei 13.709/2018: você pode acessar, corrigir, portar e eliminar os seus dados.</p>
+      <div id="lgpd-corpo"></div>
+      <div id="lgpd-exclusao" class="hidden" style="margin-top:14px;border-top:1px solid #e5e7eb;padding-top:12px">
+        <strong>Confirmar exclusão</strong>
+        <p class="muted-sm">Seus dados pessoais serão anonimizados e o acesso será apagado. O histórico agregado (XP, competências) permanece sem identificar você. Esta ação não pode ser desfeita.</p>
+        <form onsubmit="confirmarExclusaoConta(event)">
+          <label for="lgpd-senha">Digite sua senha para confirmar</label>
+          <input id="lgpd-senha" type="password" autocomplete="current-password" />
+          <button type="submit" class="btn-primary-full" style="margin-top:12px;background:#b91c1c">Excluir minha conta</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal de Autenticação -->
   <div id="login-modal" class="modal hidden" onclick="if (event.target === this) fecharModalLogin()">
     <div class="modal-box" style="max-width:420px">
@@ -885,6 +909,23 @@
         <label for="cadastro-senha" style="margin-top:10px">Senha (mínimo 8 caracteres)</label>
         <input id="cadastro-senha" type="password" autocomplete="new-password" minlength="8" placeholder="••••••••" required />
 
+        <!-- LGPD: consentimento explícito, com finalidade e versão do documento -->
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-weight:500">
+          <input id="cadastro-aceite-termos" type="checkbox" required style="width:auto;margin-top:3px" />
+          <span class="muted-sm">
+            Li e aceito os <a href="/termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a
+            <a href="/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> (versão 1.0).
+            Sei que posso revogar este consentimento e excluir meus dados quando quiser, em <strong>Meus dados</strong>.
+          </span>
+        </label>
+
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:500">
+          <input id="cadastro-aceite-marketing" type="checkbox" style="width:auto;margin-top:3px" />
+          <span class="muted-sm">
+            Quero receber novidades, trilhas e vagas por e-mail (opcional; pode desligar quando quiser).
+          </span>
+        </label>
+
         <p id="cadastro-erro" class="muted-sm hidden" style="color:#f87171;margin-top:8px;font-weight:600"></p>
 
         <button type="submit" class="btn-primary-full" style="margin-top:14px">Criar conta de talento</button>
@@ -930,5 +971,13 @@
   </footer>
 
   <script src="app.js?v=28"></script>
+
+  <footer class="rodape-legal">
+    <span>© VerdeHubSkills</span>
+    <a href="/termos.html" target="_blank" rel="noopener">Termos de Uso</a>
+    <a href="/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>
+    <a href="#" onclick="abrirMeusDados();return false">Meus dados (LGPD)</a>
+    <span class="muted-sm">DPO: dpo@verdehubskills.com.br</span>
+  </footer>
 </body>
 </html>

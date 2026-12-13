@@ -40,6 +40,46 @@ USUARIOS = [
 ]
 PROXIMO_ID = [10]
 
+# LGPD: espelha as tabelas consentimentos e auditoria_tratamento.
+VERSAO_DOCUMENTOS = "1.0"
+FINALIDADE_TERMOS = "TERMOS_E_PRIVACIDADE"
+FINALIDADE_MARKETING = "MARKETING"
+CONSENTIMENTOS = []   # {usuario_id, finalidade, versao, aceito, data_aceite, data_revogacao}
+AUDITORIA = []        # {usuario_id, acao, detalhe, data}
+
+
+def agora():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat()
+
+
+def registrar_consentimento(usuario_id, finalidade):
+    CONSENTIMENTOS.append({"usuario_id": usuario_id, "finalidade": finalidade,
+                           "versao": VERSAO_DOCUMENTOS, "aceito": True,
+                           "data_aceite": agora(), "data_revogacao": None})
+
+
+def consentimentos_de(usuario_id):
+    return [c for c in CONSENTIMENTOS if c["usuario_id"] == usuario_id]
+
+
+def tem_consentimento(usuario_id, finalidade):
+    return any(c["usuario_id"] == usuario_id and c["finalidade"] == finalidade and c["aceito"]
+               for c in CONSENTIMENTOS)
+
+
+def revogar_consentimento(usuario_id, finalidade):
+    for c in CONSENTIMENTOS:
+        if c["usuario_id"] == usuario_id and c["finalidade"] == finalidade and c["aceito"]:
+            c["aceito"] = False
+            c["data_revogacao"] = agora()
+    auditar(usuario_id, "REVOGACAO_CONSENTIMENTO", finalidade)
+
+
+def auditar(usuario_id, acao, detalhe=""):
+    AUDITORIA.append({"usuario_id": usuario_id, "acao": acao,
+                      "detalhe": (detalhe or "")[:255], "data": agora()})
+
 
 def _b64(dados):
     return base64.urlsafe_b64encode(dados).rstrip(b"=").decode("ascii")
@@ -127,6 +167,8 @@ def cadastrar_talento(body, proximo_codigo):
     senha = body.get("senha") or ""
     if len(senha) < 8:
         return None, (400, {"erro": "A senha precisa ter pelo menos 8 caracteres."})
+    if body.get("aceiteTermos") is not True:
+        return None, (400, {"erro": "É necessário aceitar os Termos de Uso e a Política de Privacidade."})
     PROXIMO_ID[0] += 1
     talento_id = proximo_codigo[0]
     proximo_codigo[0] += 1
@@ -139,6 +181,10 @@ def cadastrar_talento(body, proximo_codigo):
         "municipio": (body.get("municipio") or "").strip(), "codigo": codigo,
     }
     USUARIOS.append(usuario)
+    registrar_consentimento(usuario["id"], FINALIDADE_TERMOS)
+    if body.get("aceiteMarketing") is True:
+        registrar_consentimento(usuario["id"], FINALIDADE_MARKETING)
+    auditar(usuario["id"], "CADASTRO", "conta de talento criada; consentimento versao " + VERSAO_DOCUMENTOS)
     return usuario, None
 
 

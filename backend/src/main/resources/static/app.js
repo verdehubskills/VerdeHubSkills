@@ -631,12 +631,13 @@ async function entrarComConta(email, senha) {
   return dados;
 }
 
-async function cadastrarTalentoNoServidor(nome, email, senha, municipio) {
+async function cadastrarTalentoNoServidor(nome, email, senha, municipio, aceiteTermos, aceiteMarketing) {
   const resp = await fetch(API + "/api/auth/cadastro", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // Sem campo de papel: o servidor cria sempre TALENTO.
-    body: JSON.stringify({ nome, email, senha, municipio })
+    // O consentimento (LGPD) vai explícito: sem aceite, o servidor recusa o cadastro.
+    body: JSON.stringify({ nome, email, senha, municipio, aceiteTermos, aceiteMarketing })
   });
   const dados = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar a conta.");
@@ -716,13 +717,17 @@ async function carregarPerfilDoTalentoLogado() {
       municipio: p.municipio || PERFIL_PROPRIO.municipio,
       xp: typeof p.xp === "number" ? p.xp : 0,
       nivel: p.nivel || 1,
+      trilhasConcluidas: Array.isArray(p.trilhasIds) ? p.trilhasIds : (p.trilhasConcluidas || []),
+      desafiosEntregues: typeof p.desafiosEntregues === "number" ? p.desafiosEntregues : 0,
+      desafiosAprovados: typeof p.desafiosAprovados === "number" ? p.desafiosAprovados : 0,
       competencias: (p.competencias || []).map((c) => ({
         nome: c.nome || c.nomeCompetencia,
         proficiencia: c.proficiencia || 0,
         categoria: c.categoria || "",
         validada: true
       })),
-      novo: !!p.novo
+      novo: !!p.novo,
+      curriculo: p.curriculo || PERFIL_PROPRIO.curriculo || {}
     });
   } catch (_) {}
 }
@@ -900,6 +905,8 @@ async function processarCadastro(event) {
   const email = (document.getElementById("cadastro-email")?.value || "").trim().toLowerCase();
   const senha = (document.getElementById("cadastro-senha")?.value || "").trim();
   const municipio = (document.getElementById("cadastro-municipio")?.value || "").trim();
+  const aceiteTermos = !!document.getElementById("cadastro-aceite-termos")?.checked;
+  const aceiteMarketing = !!document.getElementById("cadastro-aceite-marketing")?.checked;
   const erro = document.getElementById("cadastro-erro");
 
   const mostrarErro = (msg) => {
@@ -911,12 +918,13 @@ async function processarCadastro(event) {
 
   if (!nome || !email || !municipio) return mostrarErro("Preencha nome, e-mail e cidade.");
   if (senha.length < 8) return mostrarErro("A senha precisa ter pelo menos 8 caracteres.");
+  if (!aceiteTermos) return mostrarErro("Para criar a conta é preciso aceitar os Termos de Uso e a Política de Privacidade.");
   if (!apiOnline) {
     return mostrarErro("Cadastro precisa da API online. Rode testar.bat ou o back Java e tente de novo.");
   }
 
   try {
-    const dados = await cadastrarTalentoNoServidor(nome, email, senha, municipio);
+    const dados = await cadastrarTalentoNoServidor(nome, email, senha, municipio, aceiteTermos, aceiteMarketing);
     fecharModalCadastro();
     abrirSessaoComResposta(dados);
     mostrarToast("Conta de talento criada. Você já pode acessar trilhas, desafios e vagas.");
@@ -2044,31 +2052,27 @@ async function alternarAtivoUsuario(usuarioId, ativo) {
 // ---------------------------------------------------------
 // CURRÍCULO DO TALENTO LOGADO (salvo neste navegador, por conta)
 // ---------------------------------------------------------
-function chaveCurriculo() {
-  return "vhs-curriculo-" + ((sessaoAtual && sessaoAtual.email) || "anonimo");
-}
-
 function lerCurriculo() {
-  try {
-    return JSON.parse(localStorage.getItem(chaveCurriculo()) || "{}") || {};
-  } catch (_) {
-    return {};
-  }
+  return (PERFIL_PROPRIO && PERFIL_PROPRIO.curriculo) || {};
 }
 
 function percentualCurriculo(cur) {
-  const campos = [cur.titulo, cur.resumo, cur.experiencias, cur.formacao];
+  const campos = [cur.tituloProfissional, cur.resumo, cur.experiencias, cur.formacao];
   const preenchidos = campos.filter((c) => (c || "").trim().length > 0).length;
   return Math.round((preenchidos / campos.length) * 100);
 }
 
 function abrirCurriculo() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
+    mostrarToast("Entre como talento para editar o seu currículo.");
+    return;
+  }
   const cur = lerCurriculo();
   const set = (id, valor) => {
     const el = document.getElementById(id);
     if (el) el.value = valor || "";
   };
-  set("cur-titulo", cur.titulo);
+  set("cur-titulo", cur.tituloProfissional);
   set("cur-resumo", cur.resumo);
   set("cur-exp", cur.experiencias);
   set("cur-formacao", cur.formacao);
@@ -2081,20 +2085,26 @@ function fecharModalCurriculo() {
   if (modal) modal.classList.add("hidden");
 }
 
-function salvarCurriculo(event) {
+async function salvarCurriculo(event) {
   event.preventDefault();
   const cur = {
-    titulo: (document.getElementById("cur-titulo")?.value || "").trim(),
+    tituloProfissional: (document.getElementById("cur-titulo")?.value || "").trim(),
     resumo: (document.getElementById("cur-resumo")?.value || "").trim(),
     experiencias: (document.getElementById("cur-exp")?.value || "").trim(),
     formacao: (document.getElementById("cur-formacao")?.value || "").trim()
   };
   try {
-    localStorage.setItem(chaveCurriculo(), JSON.stringify(cur));
-  } catch (_) {}
-  fecharModalCurriculo();
-  atualizarPainelNovoTalento();
-  mostrarToast("Currículo salvo.");
+    const r = await apiFetch("/api/lgpd/curriculo", {
+      method: "PATCH",
+      body: JSON.stringify(cur)
+    });
+    PERFIL_PROPRIO.curriculo = (r && r.curriculo) || cur;
+    fecharModalCurriculo();
+    atualizarPainelNovoTalento();
+    mostrarToast("Currículo salvo na sua conta.");
+  } catch (e) {
+    mostrarToast(e.message || "Não foi possível salvar o currículo agora.");
+  }
 }
 
 /** Painel de primeiros passos: currículo, trilhas e desafios da própria conta. */
@@ -2107,12 +2117,15 @@ function atualizarPainelNovoTalento() {
 
   const cur = lerCurriculo();
   const pct = percentualCurriculo(cur);
+  const elXp = document.getElementById("passo-xp");
+  if (elXp) elXp.textContent = (PERFIL_PROPRIO.xp || 0) + " XP";
   const elCur = document.getElementById("passo-curriculo");
   if (elCur) elCur.textContent = pct + "%";
 
-  const minhas = submissoesHistorico.filter((x) => x.codigo === (sessaoAtual.codigo || ""));
+  const entregues = PERFIL_PROPRIO.desafiosEntregues || 0;
+  const aprovados = PERFIL_PROPRIO.desafiosAprovados || 0;
   const elDes = document.getElementById("passo-desafios");
-  if (elDes) elDes.textContent = minhas.length + (minhas.length === 1 ? " entregue" : " entregues");
+  if (elDes) elDes.textContent = entregues + (entregues === 1 ? " entregue" : " entregues") + " · " + aprovados + " aprovado" + (aprovados === 1 ? "" : "s");
 
   const elTri = document.getElementById("passo-trilhas");
   if (elTri) {
@@ -2123,8 +2136,96 @@ function atualizarPainelNovoTalento() {
   const resumo = document.getElementById("curriculo-resumo");
   if (resumo) {
     resumo.innerHTML = pct > 0
-      ? `<div class="drawer-box" style="padding:12px"><strong>${escaparHtml(cur.titulo || "Currículo em andamento")}</strong><br><span class="muted-sm">${escaparHtml((cur.resumo || "").slice(0, 180))}</span></div>`
+      ? `<div class="drawer-box" style="padding:12px"><strong>${escaparHtml(cur.tituloProfissional || "Currículo em andamento")}</strong><br><span class="muted-sm">${escaparHtml((cur.resumo || "").slice(0, 180))}</span></div>`
       : '<p class="muted-sm" style="margin:0">Seu currículo ainda está vazio: comece pelo título profissional e um resumo curto.</p>';
+  }
+}
+
+// ---------------------------------------------------------
+// LGPD: transparência, revogação e exclusão (o titular manda nos próprios dados)
+// ---------------------------------------------------------
+function rotuloFinalidade(f) {
+  return f === "MARKETING" ? "Comunicações e novidades por e-mail" : "Termos de Uso e Política de Privacidade";
+}
+
+async function abrirMeusDados() {
+  if (!sessaoAtual) {
+    mostrarToast("Entre na sua conta para ver os seus dados.");
+    return;
+  }
+  const modal = document.getElementById("lgpd-modal");
+  const corpo = document.getElementById("lgpd-corpo");
+  if (!modal || !corpo) return;
+  modal.classList.remove("hidden");
+  corpo.innerHTML = '<p class="muted-sm">Carregando os seus dados…</p>';
+  try {
+    const d = await apiFetch("/api/lgpd/meus-dados");
+    const cons = (d.consentimentos || [])
+      .map(
+        (c) => `
+        <div class="drawer-box" style="padding:10px;margin-bottom:8px">
+          <div class="card-top-row">
+            <div>
+              <strong>${rotuloFinalidade(c.finalidade)}</strong><br>
+              <span class="muted-sm">Versão ${c.versao} · aceito em ${c.dataAceite ? new Date(c.dataAceite).toLocaleString("pt-BR") : "-"}${c.dataRevogacao ? " · revogado em " + new Date(c.dataRevogacao).toLocaleString("pt-BR") : ""}</span>
+            </div>
+            ${c.aceito ? `<button class="btn-outline-sm" onclick="revogarConsentimento('${c.finalidade}')">Revogar</button>` : '<span class="pill-outline">Revogado</span>'}
+          </div>
+        </div>`
+      )
+      .join("");
+    corpo.innerHTML = `
+      <div class="drawer-box" style="padding:12px;margin-bottom:12px">
+        <strong>${escaparHtml(d.nome || d.email)}</strong><br>
+        <span class="muted-sm">${escaparHtml(d.email)} · perfil ${escaparHtml(d.papel)}${d.codigoAnonimo ? " · " + escaparHtml(d.codigoAnonimo) : ""}</span><br>
+        <span class="muted-sm">XP: ${d.xp ?? 0} · competências: ${(d.competencias || []).length ? escaparHtml(d.competencias.join(", ")) : "nenhuma ainda"} · trilhas concluídas: ${(d.trilhasConcluidas || []).length}</span>
+      </div>
+      <h4 style="margin:4px 0 8px">Consentimentos</h4>
+      ${cons || '<p class="muted-sm">Nenhum consentimento registrado.</p>'}
+      <h4 style="margin:16px 0 8px">Seus direitos</h4>
+      <p class="muted-sm" style="margin:0 0 10px">
+        Você pode acessar, corrigir (pelo currículo), portar e eliminar os seus dados a qualquer momento.
+        O ranking é feito sem nome, foto, gênero ou CEP: o nome só é revelado quando você autoriza uma entrevista.
+      </p>
+      <button class="btn-outline-sm" style="border-color:#b91c1c;color:#b91c1c" onclick="abrirExclusaoConta()">Excluir minha conta e meus dados</button>
+      <p class="muted-sm" style="margin-top:10px">Encarregado de dados (DPO): dpo@verdehubskills.com.br</p>
+    `;
+  } catch (e) {
+    corpo.innerHTML = `<p class="muted-sm">${escaparHtml(e.message || "Não foi possível carregar os seus dados agora.")}</p>`;
+  }
+}
+
+function fecharMeusDados() {
+  const modal = document.getElementById("lgpd-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function revogarConsentimento(finalidade) {
+  try {
+    await apiFetch(`/api/lgpd/consentimentos/${finalidade}/revogar`, { method: "POST" });
+    mostrarToast("Consentimento revogado.");
+    abrirMeusDados();
+  } catch (e) {
+    mostrarToast(e.message || "Não foi possível revogar agora.");
+  }
+}
+
+function abrirExclusaoConta() {
+  const caixa = document.getElementById("lgpd-exclusao");
+  if (caixa) caixa.classList.remove("hidden");
+}
+
+async function confirmarExclusaoConta(event) {
+  event.preventDefault();
+  const senha = (document.getElementById("lgpd-senha")?.value || "").trim();
+  if (!senha) return;
+  try {
+    await apiFetch("/api/lgpd/conta", { method: "DELETE", body: JSON.stringify({ senha }) });
+    fecharMeusDados();
+    fazerLogout();
+    mostrarToast("Conta excluída: seus dados pessoais foram anonimizados.");
+  } catch (e) {
+    mostrarToast(e.message || "Não foi possível excluir a conta.");
   }
 }
 

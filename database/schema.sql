@@ -34,6 +34,12 @@ CREATE TABLE desafios (
     descricao TEXT
 );
 
+-- Currículo do talento (dado pessoal, editável pelo titular)
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS titulo_profissional VARCHAR(150);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS resumo VARCHAR(2000);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS experiencias VARCHAR(2000);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS formacao VARCHAR(2000);
+
 CREATE TABLE talento_competencias (
     id SERIAL PRIMARY KEY,
     talento_id INTEGER REFERENCES talentos(id) ON DELETE CASCADE,
@@ -73,7 +79,8 @@ CREATE TABLE submissoes_desafios (
     desafio_id INTEGER REFERENCES desafios(id) ON DELETE CASCADE,
     url_entrega VARCHAR(255) NOT NULL,
     status VARCHAR(30) DEFAULT 'PENDENTE',
-    data_submissao TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    data_submissao TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    xp_creditado BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE solicitacoes_entrevista (
@@ -103,5 +110,47 @@ CREATE TABLE IF NOT EXISTS usuarios (
 
 CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_usuarios_recrutador ON usuarios (recrutador_id);
+
+-- =========================================================
+-- XP e competência comprovada (ADR 0005): o XP do talento só sobe por
+-- entrega APROVADA, e cada aprovação grava a competência com a data.
+-- =========================================================
+CREATE TABLE IF NOT EXISTS talento_trilhas (
+    id SERIAL PRIMARY KEY,
+    talento_id INTEGER NOT NULL REFERENCES talentos(id) ON DELETE CASCADE,
+    trilha_id INTEGER NOT NULL REFERENCES trilhas(id) ON DELETE CASCADE,
+    concluida_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (talento_id, trilha_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_submissoes_talento ON submissoes_desafios (talento_id);
+CREATE INDEX IF NOT EXISTS idx_talento_competencias_talento ON talento_competencias (talento_id);
+
+-- =========================================================
+-- LGPD (Lei 13.709/2018): registro de consentimento e trilha de auditoria
+-- de tratamento. Dado pessoal só é tratado com base legal registrada.
+-- =========================================================
+CREATE TABLE IF NOT EXISTS consentimentos (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    finalidade VARCHAR(60) NOT NULL,          -- ex.: TERMOS_E_PRIVACIDADE, MARKETING
+    versao_documento VARCHAR(20) NOT NULL,    -- versão dos termos aceita
+    aceito BOOLEAN NOT NULL DEFAULT TRUE,
+    data_aceite TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    data_revogacao TIMESTAMP WITH TIME ZONE,
+    ip_origem VARCHAR(45)
+);
+
+CREATE INDEX IF NOT EXISTS idx_consentimentos_usuario ON consentimentos (usuario_id);
+
+CREATE TABLE IF NOT EXISTS auditoria_tratamento (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER,
+    acao VARCHAR(40) NOT NULL,                -- CADASTRO, LOGIN, ALTERACAO_DADOS, EXCLUSAO, REVOGACAO...
+    detalhe VARCHAR(255),
+    data_evento TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria_tratamento (usuario_id);
 
 COMMIT;

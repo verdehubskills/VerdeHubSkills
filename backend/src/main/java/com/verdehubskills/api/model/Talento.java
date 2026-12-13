@@ -37,6 +37,14 @@ public class Talento {
     public void setNomeCompleto(String nomeCompleto) { this.nomeCompleto = nomeCompleto; }
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+    public String getTituloProfissional() { return tituloProfissional; }
+    public void setTituloProfissional(String tituloProfissional) { this.tituloProfissional = tituloProfissional; }
+    public String getResumo() { return resumo; }
+    public void setResumo(String resumo) { this.resumo = resumo; }
+    public String getExperiencias() { return experiencias; }
+    public void setExperiencias(String experiencias) { this.experiencias = experiencias; }
+    public String getFormacao() { return formacao; }
+    public void setFormacao(String formacao) { this.formacao = formacao; }
     public String getMunicipio() { return municipio; }
     public void setMunicipio(String municipio) { this.municipio = municipio; }
     public Integer getNivelXp() { return nivelXp; }

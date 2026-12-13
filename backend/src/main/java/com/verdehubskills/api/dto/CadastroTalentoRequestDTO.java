@@ -1,13 +1,20 @@
 package com.verdehubskills.api.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/** Corpo de POST /api/auth/cadastro. Não tem campo de papel, de propósito: o servidor grava TALENTO. */
+/**
+ * Corpo de POST /api/auth/cadastro. Não tem campo de papel, de propósito: o servidor
+ * grava TALENTO. Exige o aceite explícito dos Termos e da Política de Privacidade
+ * (LGPD, art. 8º): sem consentimento registrado, não há cadastro.
+ */
 public record CadastroTalentoRequestDTO(
         @NotBlank @Size(max = 150) String nome,
         @NotBlank @Email @Size(max = 150) String email,
         @NotBlank @Size(min = 8, max = 72) String senha,
-        @NotBlank @Size(max = 100) String municipio
+        @NotBlank @Size(max = 100) String municipio,
+        @AssertTrue(message = "É necessário aceitar os Termos de Uso e a Política de Privacidade.") Boolean aceiteTermos,
+        Boolean aceiteMarketing
 ) {}

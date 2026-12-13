@@ -2,6 +2,10 @@ package com.verdehubskills.api.dto;
 
 import java.time.OffsetDateTime;
 
+/**
+ * Resultado da entrega. O XP só é creditado quando o status é APROVADO; até lá a
+ * entrega fica PENDENTE e o XP creditado é 0.
+ */
 public record SubmissaoResponseDTO(
         Integer submissaoId,
         Integer talentoId,
@@ -9,6 +13,9 @@ public record SubmissaoResponseDTO(
         String urlEntrega,
         String status,
         OffsetDateTime dataSubmissao,
-        String mensagem
+        String mensagem,
+        int xpCreditado,
+        Integer xpTotal,
+        String competenciaGravada
 ) {
 }

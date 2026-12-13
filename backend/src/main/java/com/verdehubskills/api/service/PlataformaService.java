@@ -22,6 +22,8 @@ public class PlataformaService {
     private final VagaCompetenciaRepository vagaCompetenciaRepository;
     private final RecrutadorRepository recrutadorRepository;
     private final SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository;
+    private final TalentoTrilhaRepository talentoTrilhaRepository;
+    private final ConsentimentoService consentimentoService;
 
     public PlataformaService(
             TalentoRepository talentoRepository,
@@ -31,7 +33,9 @@ public class PlataformaService {
             VagaRepository vagaRepository,
             VagaCompetenciaRepository vagaCompetenciaRepository,
             RecrutadorRepository recrutadorRepository,
-            SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository
+            SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository,
+            TalentoTrilhaRepository talentoTrilhaRepository,
+            ConsentimentoService consentimentoService
     ) {
         this.talentoRepository = talentoRepository;
         this.talentoCompetenciaRepository = talentoCompetenciaRepository;
@@ -41,6 +45,8 @@ public class PlataformaService {
         this.vagaCompetenciaRepository = vagaCompetenciaRepository;
         this.recrutadorRepository = recrutadorRepository;
         this.solicitacaoEntrevistaRepository = solicitacaoEntrevistaRepository;
+        this.talentoTrilhaRepository = talentoTrilhaRepository;
+        this.consentimentoService = consentimentoService;
     }
 
     public TalentoPerfilDTO buscarPerfilTalento(Integer id) {
@@ -57,13 +63,116 @@ public class PlataformaService {
                 ))
                 .toList();
 
+        List<Integer> trilhas = talentoTrilhaRepository.findByTalentoId(id).stream()
+                .map(TalentoTrilha::getTrilhaId)
+                .toList();
+
+        List<SubmissaoDesafio> entregas = submissaoDesafioRepository.findByTalentoId(id);
+        int aprovadas = (int) entregas.stream()
+                .filter(x -> "APROVADO".equalsIgnoreCase(x.getStatus()))
+                .count();
+
         return new TalentoPerfilDTO(
                 talento.getId(),
                 talento.getCodigoAnonimo(),
                 talento.getMunicipio(),
-                talento.getNivelXp(),
-                competencias
+                talento.getNivelXp() == null ? 0 : talento.getNivelXp(),
+                talento.getNomeCompleto(),
+                competencias,
+                trilhas,
+                entregas.size(),
+                aprovadas,
+                new CurriculoDTO(talento.getTituloProfissional(), talento.getResumo(),
+                        talento.getExperiencias(), talento.getFormacao())
         );
+    }
+
+    /**
+     * Credita o XP de uma entrega APROVADA e grava a competência comprovada.
+     * Idempotente: a mesma submissão nunca credita XP duas vezes. Só quem aprova
+     * (mentor/admin) chama este método — a entrega sozinha não sobe XP.
+     */
+    @Transactional
+    public SubmissaoResponseDTO creditarXpDaAprovacao(Integer submissaoId, Integer proficiencia) {
+        SubmissaoDesafio submissao = submissaoDesafioRepository.findById(submissaoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Submissao nao encontrada: " + submissaoId));
+        if (!"APROVADO".equalsIgnoreCase(submissao.getStatus())) {
+            submissao.setStatus("APROVADO");
+            submissao = submissaoDesafioRepository.save(submissao);
+        }
+        Talento talento = submissao.getTalento();
+        Desafio desafio = submissao.getDesafio();
+        int xpGanho = 0;
+        String competenciaGravada = null;
+
+        if (!Boolean.TRUE.equals(submissao.getXpCreditado())) {
+            xpGanho = desafio.getXpRecompensa() == null ? 0 : desafio.getXpRecompensa();
+            talento.setNivelXp((talento.getNivelXp() == null ? 0 : talento.getNivelXp()) + xpGanho);
+            talentoRepository.save(talento);
+            submissao.setXpCreditado(Boolean.TRUE);
+            submissaoDesafioRepository.save(submissao);
+
+            // Competência comprovada: a categoria da trilha do desafio, com a proficiência validada.
+            if (desafio.getTrilha() != null) {
+                String nome = desafio.getTrilha().getCategoria();
+                int nota = proficiencia == null ? 80 : Math.max(0, Math.min(100, proficiencia));
+                List<TalentoCompetencia> existentes = talentoCompetenciaRepository.findByTalentoId(talento.getId());
+                TalentoCompetencia alvo = existentes.stream()
+                        .filter(c -> c.getNomeCompetencia().equalsIgnoreCase(nome))
+                        .findFirst().orElse(null);
+                if (alvo == null) {
+                    alvo = new TalentoCompetencia();
+                    alvo.setTalento(talento);
+                    alvo.setNomeCompetencia(nome);
+                    alvo.setCategoria(nome);
+                    alvo.setProficiencia(nota);
+                } else {
+                    // Cada nova aprovação na mesma competência puxa a nota para cima, sem passar de 100.
+                    alvo.setProficiencia(Math.max(alvo.getProficiencia(), nota));
+                }
+                talentoCompetenciaRepository.save(alvo);
+                competenciaGravada = nome;
+                consentimentoService.auditar(null, "XP_CREDITADO",
+                        "submissao " + submissao.getId() + " aprovada; " + xpGanho + " XP; competencia " + nome);
+
+                if (!talentoTrilhaRepository.existsByTalentoIdAndTrilhaId(talento.getId(), desafio.getTrilha().getId())) {
+                    TalentoTrilha tt = new TalentoTrilha();
+                    tt.setTalentoId(talento.getId());
+                    tt.setTrilhaId(desafio.getTrilha().getId());
+                    tt.setConcluidaEm(OffsetDateTime.now());
+                    talentoTrilhaRepository.save(tt);
+                }
+            }
+        }
+
+        return new SubmissaoResponseDTO(submissao.getId(), talento.getId(), desafio.getId(),
+                submissao.getUrlEntrega(), submissao.getStatus(), submissao.getDataSubmissao(),
+                xpGanho > 0 ? "Entrega aprovada: XP e competência gravados no seu perfil."
+                        : "Esta entrega já tinha sido aprovada; o XP não é creditado de novo.",
+                xpGanho, talento.getNivelXp(), competenciaGravada);
+    }
+
+    /** Currículo do próprio talento (LGPD: correção pelo titular). */
+    @Transactional
+    public CurriculoDTO salvarCurriculo(Integer talentoId, CurriculoDTO body) {
+        if (talentoId == null) {
+            throw new AcessoNegadoException("Só o talento tem currículo.");
+        }
+        Talento talento = talentoRepository.findById(talentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Talento nao encontrado."));
+        talento.setTituloProfissional(limitar(body.tituloProfissional(), 150));
+        talento.setResumo(limitar(body.resumo(), 2000));
+        talento.setExperiencias(limitar(body.experiencias(), 2000));
+        talento.setFormacao(limitar(body.formacao(), 2000));
+        talentoRepository.save(talento);
+        return new CurriculoDTO(talento.getTituloProfissional(), talento.getResumo(),
+                talento.getExperiencias(), talento.getFormacao());
+    }
+
+    private static String limitar(String valor, int max) {
+        if (valor == null) return null;
+        String limpo = valor.trim();
+        return limpo.length() > max ? limpo.substring(0, max) : limpo;
     }
 
     public List<VagaDTO> listarVagas() {
@@ -146,7 +255,10 @@ public class PlataformaService {
                 salva.getUrlEntrega(),
                 salva.getStatus(),
                 salva.getDataSubmissao(),
-                "Submissao enviada com sucesso para validacao."
+                "Entrega recebida. O XP só entra no seu perfil depois da validação do mentor.",
+                0,
+                talento.getNivelXp(),
+                null
         );
     }
 

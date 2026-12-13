@@ -4,6 +4,7 @@ import com.verdehubskills.api.dto.*;
 import com.verdehubskills.api.exception.AcessoNegadoException;
 import com.verdehubskills.api.exception.CredenciaisInvalidasException;
 import com.verdehubskills.api.exception.ResourceNotFoundException;
+import com.verdehubskills.api.model.Consentimento;
 import com.verdehubskills.api.model.Recrutador;
 import com.verdehubskills.api.model.Talento;
 import com.verdehubskills.api.model.Usuario;
@@ -40,17 +41,20 @@ public class AuthService {
     private final RecrutadorRepository recrutadorRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final ConsentimentoService consentimentoService;
 
     public AuthService(UsuarioRepository usuarioRepository,
                        TalentoRepository talentoRepository,
                        RecrutadorRepository recrutadorRepository,
                        PasswordEncoder passwordEncoder,
-                       TokenService tokenService) {
+                       TokenService tokenService,
+                       ConsentimentoService consentimentoService) {
         this.usuarioRepository = usuarioRepository;
         this.talentoRepository = talentoRepository;
         this.recrutadorRepository = recrutadorRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
+        this.consentimentoService = consentimentoService;
     }
 
     // ---------------------------------------------------------------- login
@@ -66,6 +70,7 @@ public class AuthService {
         if (!passwordEncoder.matches(req.senha(), usuario.getSenhaHash())) {
             throw new CredenciaisInvalidasException("E-mail ou senha inválidos.");
         }
+        consentimentoService.auditar(usuario.getId(), "LOGIN", "acesso autenticado");
         return montarResposta(usuario);
     }
 
@@ -102,6 +107,14 @@ public class AuthService {
         usuario.setTrocarSenha(Boolean.FALSE);
         usuario.setTalentoId(talento.getId());
         usuario = usuarioRepository.save(usuario);
+
+        // LGPD: o consentimento é registrado ANTES de a conta valer, com versão do documento.
+        consentimentoService.registrar(usuario.getId(), Consentimento.FINALIDADE_TERMOS, null);
+        if (Boolean.TRUE.equals(req.aceiteMarketing())) {
+            consentimentoService.registrar(usuario.getId(), Consentimento.FINALIDADE_MARKETING, null);
+        }
+        consentimentoService.auditar(usuario.getId(), "CADASTRO",
+                "conta de talento criada; consentimento versão " + ConsentimentoService.VERSAO_DOCUMENTOS);
 
         return montarResposta(usuario);
     }

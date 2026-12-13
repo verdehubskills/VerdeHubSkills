@@ -478,6 +478,25 @@ INSERT INTO usuarios (email, senha_hash, papel, ativo, pendente, trocar_senha)
 SELECT 'admin@verdehubskills.com.br', '$2a$10$ljIEnZcaZsEKERSw.A150uOxtnjUXWC7x859ECbeAdz5w2qZR.HhG', 'ADMIN', TRUE, FALSE, FALSE
 WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE email = 'admin@verdehubskills.com.br');
 
+-- =========================================================
+-- XP e competência comprovada do talento (ADR 0005).
+-- O XP sobe por entrega APROVADA; cada aprovação grava a competência e a trilha.
+-- A base de demonstração (100 talentos fictícios) continua no seed.json do front.
+-- =========================================================
+INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, proficiencia)
+SELECT 2, 'Organização', 'Economia Verde', 95 WHERE NOT EXISTS (SELECT 1 FROM talento_competencias WHERE talento_id = 2 AND nome_competencia = 'Organização');
+INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, proficiencia)
+SELECT 2, 'Comunicação', 'Operações Sustentáveis', 96 WHERE NOT EXISTS (SELECT 1 FROM talento_competencias WHERE talento_id = 2 AND nome_competencia = 'Comunicação');
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 2, 2 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 2);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 2, 4 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 4);
+
+-- Consentimento registrado para as contas de demonstração (versão dos termos 1.0).
+INSERT INTO consentimentos (usuario_id, finalidade, versao_documento, aceito)
+SELECT u.id, 'TERMOS_E_PRIVACIDADE', '1.0', TRUE FROM usuarios u
+WHERE NOT EXISTS (SELECT 1 FROM consentimentos c WHERE c.usuario_id = u.id AND c.finalidade = 'TERMOS_E_PRIVACIDADE');
+
 SELECT setval(pg_get_serial_sequence('usuarios', 'id'), (SELECT MAX(id) FROM usuarios));
 SELECT setval(pg_get_serial_sequence('recrutadores', 'id'), (SELECT MAX(id) FROM recrutadores));
 SELECT setval(pg_get_serial_sequence('trilhas', 'id'), (SELECT MAX(id) FROM trilhas));

@@ -24,10 +24,74 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = json.loads((ROOT / "data" / "seed.json").read_text(encoding="utf-8"))
 TALENTOS = DATA["talentos"]
 DESAFIOS = DATA["desafios"]
+TRILHAS = DATA["trilhas"]
 VAGAS = DATA["vagas"]
 ENTREVISTAS = list(DATA.get("entrevistas", []))
 # Próximo código anônimo para talento que se cadastra pelo site (nunca o nome).
 PROXIMO_CODIGO = [max((t["id"] for t in TALENTOS), default=0) + 1]
+
+# XP e competência comprovada (ADR 0005): o XP só sobe por entrega APROVADA.
+# Guarda só o que muda em relação ao seed, por talento_id.
+PERFIS = {}        # talento_id -> {"xp": int, "competencias": [...], "trilhas": [ids], "curriculo": {}}
+SUBMISSOES = []    # {id, talento_id, desafio_id, url, resumo, status, xp_creditado, data}
+
+
+def perfil_de(talento_id):
+    """Perfil do talento: começa no seed (se houver) e recebe o que foi conquistado aqui."""
+    base = next((t for t in TALENTOS if t["id"] == talento_id), None)
+    extra = PERFIS.setdefault(talento_id, {})
+    usuario = next((u for u in auth_mock.USUARIOS if u.get("talento_id") == talento_id), None)
+    competencias = list(extra.get("competencias") or (base or {}).get("competencias") or [])
+    trilhas = list(extra.get("trilhas") or (base or {}).get("trilhasIds") or [])
+    xp = extra.get("xp", (base or {}).get("xp", 0))
+    return {
+        "id": talento_id,
+        "codigo": (base or {}).get("codigo") or (usuario or {}).get("codigo") or "",
+        "nome": (base or {}).get("nome") or (usuario or {}).get("nome") or "",
+        "municipio": (base or {}).get("municipio") or (usuario or {}).get("municipio") or "",
+        "xp": xp,
+        "nivel": max(1, xp // 100 + 1),
+        "competencias": [c for c in competencias if c.get("validada", True)],
+        "trilhasConcluidas": len(trilhas),
+        "trilhasIds": trilhas,
+        "desafiosEntregues": len([x for x in SUBMISSOES if x["talento_id"] == talento_id]),
+        "desafiosAprovados": len([x for x in SUBMISSOES if x["talento_id"] == talento_id and x["status"] == "APROVADO"]),
+        "curriculo": extra.get("curriculo") or {},
+        "novo": base is None,
+    }
+
+
+def creditar_xp(submissao, proficiencia=None):
+    """Credita o XP de uma entrega APROVADA, uma única vez, e grava a competência."""
+    if submissao.get("xp_creditado"):
+        return 0, None
+    desafio = next((d for d in DESAFIOS if str(d.get("id")) == str(submissao["desafio_id"])), None)
+    if not desafio:
+        return 0, None
+    tid = submissao["talento_id"]
+    p = PERFIS.setdefault(tid, {})
+    atual = perfil_de(tid)
+    ganho = int(desafio.get("xpRecompensa") or 0)
+    p["xp"] = atual["xp"] + ganho
+    comps = list(p.get("competencias") or atual["competencias"])
+    trilha = next((t for t in TRILHAS if str(t.get("id")) == str(desafio.get("trilhaId"))), None)
+    nome_comp = (trilha or {}).get("competencia") or desafio.get("categoria") or "Prática"
+    nota = proficiencia if proficiencia is not None else 80
+    nota = max(0, min(100, int(nota)))
+    existente = next((c for c in comps if c["nome"].lower() == str(nome_comp).lower()), None)
+    if existente:
+        existente["proficiencia"] = max(existente.get("proficiencia", 0), nota)
+    else:
+        comps.append({"nome": nome_comp, "proficiencia": nota, "validada": True})
+    p["competencias"] = comps
+    trilha_id = desafio.get("trilhaId")
+    if trilha_id:
+        trilhas = list(p.get("trilhas") or atual["trilhasIds"])
+        if trilha_id not in trilhas:
+            trilhas.append(trilha_id)
+        p["trilhas"] = trilhas
+    submissao["xp_creditado"] = True
+    return ganho, nome_comp
 
 
 def calcular_match(talento):
@@ -212,6 +276,21 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
     def do_PATCH(self):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path == "/api/lgpd/curriculo":
+            quem = self._exigir()
+            if not quem:
+                return
+            if not quem.get("talentoId"):
+                return self._send_json({"erro": "Só o talento tem currículo."}, 403)
+            perfil = PERFIS.setdefault(quem["talentoId"], {})
+            perfil["curriculo"] = {
+                "tituloProfissional": (body.get("tituloProfissional") or "").strip()[:150],
+                "resumo": (body.get("resumo") or "").strip()[:2000],
+                "experiencias": (body.get("experiencias") or "").strip()[:2000],
+                "formacao": (body.get("formacao") or "").strip()[:2000],
+            }
+            auth_mock.auditar(quem["usuarioId"], "ALTERACAO_DADOS", "titular atualizou o curriculo")
+            return self._send_json({"sucesso": True, "curriculo": perfil["curriculo"]})
         if self.path.startswith("/api/admin/usuarios/"):
             quem = self._exigir([auth_mock.PAPEL_ADMIN])
             if not quem:
@@ -224,6 +303,40 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             if erro:
                 return self._send_json(erro[1], erro[0])
             return self._send_json(usuario)
+        return self._send_json({"erro": "Endpoint não encontrado"}, 404)
+
+    def do_DELETE(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length) or b"{}")
+        return self.do_DELETE_simulado(body)
+
+    def do_DELETE_simulado(self, body):
+        if self.path in ("/api/lgpd/conta", "/api/lgpd/conta/excluir"):
+            quem = self._exigir()
+            if not quem:
+                return
+            usuario = auth_mock.usuario_por_id(quem["usuarioId"])
+            if not usuario:
+                return self._send_json({"erro": "Usuário não encontrado."}, 404)
+            if usuario["papel"] == auth_mock.PAPEL_ADMIN:
+                return self._send_json({"erro": "A conta de administrador não pode ser excluída por aqui."}, 403)
+            if not auth_mock.senha_confere(body.get("senha") or "", usuario["senha_hash"]):
+                return self._send_json({"erro": "Senha incorreta. A exclusão não foi feita."}, 401)
+            # Eliminação (LGPD art. 18, VI): anonimiza o talento e apaga o login.
+            tid = usuario.get("talento_id")
+            if tid:
+                alvo = next((t for t in TALENTOS if t["id"] == tid), None)
+                if alvo:
+                    alvo["nome"] = "Talento anonimizado"
+                    alvo["email"] = "anonimizado@verdehubskills.invalid"
+                    alvo["municipio"] = "Não informado"
+                    alvo["ficticio"] = False
+                PERFIS.setdefault(tid, {})["anonimizado"] = True
+            auth_mock.auditar(usuario["id"], "EXCLUSAO_CONTA",
+                              "titular pediu exclusao; dados pessoais anonimizados e login apagado")
+            auth_mock.USUARIOS.remove(usuario)
+            return self._send_json({"sucesso": True,
+                                    "mensagem": "Seus dados pessoais foram anonimizados e o acesso foi excluído."})
         return self._send_json({"erro": "Endpoint não encontrado"}, 404)
 
     def do_GET(self):
@@ -255,25 +368,34 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             if quem["papel"] != auth_mock.PAPEL_ADMIN and quem["talentoId"] != tid:
                 return self._send_json({"erro": "Você só pode ver o seu próprio perfil."}, 403)
-            # Talento criado pelo site não está no seed: o perfil vem do cadastro (novo, zerado).
-            talento = next((x for x in TALENTOS if x["id"] == tid), None)
-            if not talento:
-                novo = auth_mock.usuario_por_id(quem["usuarioId"]) or {}
-                if novo.get("talento_id") != tid:
-                    return self._send_json({"erro": "Talento não encontrado"}, 404)
-                return self._send_json({
-                    "id": tid, "codigo": novo.get("codigo") or "", "nome": novo.get("nome") or "",
-                    "municipio": novo.get("municipio") or "", "xp": 0, "nivel": 1, "competencias": [],
-                    "novo": True,
-                })
+            # Perfil real: XP, competências, trilhas e currículo do próprio talento.
+            perfil = perfil_de(tid)
+            if perfil["novo"] and not perfil["codigo"]:
+                return self._send_json({"erro": "Talento não encontrado"}, 404)
+            return self._send_json(perfil)
+
+        if parsed.path == "/api/lgpd/meus-dados":
+            quem = self._exigir()
+            if not quem:
+                return
+            usuario = auth_mock.usuario_por_id(quem["usuarioId"]) or {}
+            perfil = perfil_de(usuario["talento_id"]) if usuario.get("talento_id") else None
+            auth_mock.auditar(usuario["id"], "ACESSO_AOS_DADOS", "titular consultou os proprios dados")
             return self._send_json({
-                "id": talento["id"],
-                "codigo": talento["codigo"],
-                "nome": talento["nome"],
-                "municipio": talento["municipio"],
-                "xp": talento["xp"],
-                "nivel": talento.get("nivel", 3),
-                "competencias": [c for c in talento["competencias"] if c.get("validada", True)]
+                "email": usuario["email"],
+                "papel": usuario["papel"],
+                "nome": (perfil or {}).get("nome") or usuario.get("nome_exibicao"),
+                "municipio": (perfil or {}).get("municipio"),
+                "codigoAnonimo": (perfil or {}).get("codigo"),
+                "xp": (perfil or {}).get("xp", 0),
+                "competencias": [f"{c['nome']} ({c['proficiencia']})" for c in (perfil or {}).get("competencias", [])],
+                "trilhasConcluidas": (perfil or {}).get("trilhasIds", []),
+                "curriculo": (perfil or {}).get("curriculo") or {},
+                "consentimentos": [
+                    {"finalidade": c["finalidade"], "versao": c["versao"], "aceito": c["aceito"],
+                     "dataAceite": c["data_aceite"], "dataRevogacao": c["data_revogacao"]}
+                    for c in auth_mock.consentimentos_de(usuario["id"])
+                ],
             })
 
         if parsed.path == "/api/desafios":
@@ -348,6 +470,42 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             usuario["trocar_senha"] = False
             return self._send_json(auth_mock.resposta_login(usuario))
 
+        # DELETE não é enviado por todos os clientes: este POST espelha a mesma regra.
+        if self.path == "/api/lgpd/conta/excluir":
+            return self.do_DELETE_simulado(body)
+
+        if self.path.startswith("/api/lgpd/consentimentos/") and self.path.endswith("/revogar"):
+            quem = self._exigir()
+            if not quem:
+                return
+            finalidade = self.path.split("/")[4].upper()
+            auth_mock.revogar_consentimento(quem["usuarioId"], finalidade)
+            return self._send_json({"sucesso": True,
+                                    "mensagem": "Consentimento revogado. O registro com a data fica guardado como prova."})
+
+        if self.path.startswith("/api/validacao/submissoes/") and self.path.endswith("/aprovar"):
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                sid = int(self.path.split("/")[4])
+            except (ValueError, IndexError):
+                return self._send_json({"erro": "ID inválido"}, 400)
+            submissao = next((x for x in SUBMISSOES if x["id"] == sid), None)
+            if not submissao:
+                return self._send_json({"erro": "Submissão não encontrada"}, 404)
+            submissao["status"] = "APROVADO"
+            ganho, comp = creditar_xp(submissao, body.get("proficiencia"))
+            perfil = perfil_de(submissao["talento_id"])
+            return self._send_json({
+                "submissaoId": sid, "talentoId": submissao["talento_id"],
+                "desafioId": submissao["desafio_id"], "urlEntrega": submissao["url"],
+                "status": "APROVADO", "dataSubmissao": submissao["data"],
+                "mensagem": "Entrega aprovada: XP e competência gravados no perfil." if ganho else
+                            "Esta entrega já tinha sido aprovada; o XP não é creditado de novo.",
+                "xpCreditado": ganho, "xpTotal": perfil["xp"], "competenciaGravada": comp,
+            })
+
         if self.path == "/api/admin/recrutadores":
             quem = self._exigir([auth_mock.PAPEL_ADMIN])
             if not quem:
@@ -409,13 +567,29 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self._send_json(resultado)
 
         if self.path == "/api/submissoes":
-            return self._send_json({
-                "submissaoId": 100 + len(ENTREVISTAS),
-                "talentoId": body.get("talentoId"),
-                "desafioId": body.get("desafioId"),
-                "urlEntrega": body.get("urlEntrega"),
+            quem = auth_mock.quem_e(self._token() or "")
+            talento_id = (quem or {}).get("talentoId") or body.get("talentoId")
+            submissao = {
+                "id": 100 + len(SUBMISSOES),
+                "talento_id": talento_id,
+                "desafio_id": body.get("desafioId"),
+                "url": body.get("urlEntrega"),
+                "resumo": body.get("resumo", ""),
                 "status": "PENDENTE",
-                "mensagem": "Submissão pré-validada pela IA; mentor confirma a aprovação final.",
+                "xp_creditado": False,
+                "data": auth_mock.agora(),
+            }
+            SUBMISSOES.append(submissao)
+            return self._send_json({
+                "submissaoId": submissao["id"],
+                "talentoId": talento_id,
+                "desafioId": submissao["desafio_id"],
+                "urlEntrega": submissao["url"],
+                "status": "PENDENTE",
+                "dataSubmissao": submissao["data"],
+                "mensagem": "Entrega recebida. O XP só entra no seu perfil depois da validação do mentor.",
+                "xpCreditado": 0,
+                "xpTotal": perfil_de(talento_id)["xp"] if talento_id else 0,
                 "analiseIA": analisar_entrega_ia(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", ""))
             }, 201)
 

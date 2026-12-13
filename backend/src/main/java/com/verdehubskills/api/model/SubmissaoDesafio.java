@@ -28,6 +28,10 @@ public class SubmissaoDesafio {
     @Column(name = "data_submissao")
     private OffsetDateTime dataSubmissao;
 
+    /** Marca que o XP desta entrega já foi creditado: nunca credita duas vezes. */
+    @Column(name = "xp_creditado", nullable = false)
+    private Boolean xpCreditado = Boolean.FALSE;
+
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
     public Talento getTalento() { return talento; }
@@ -38,6 +42,8 @@ public class SubmissaoDesafio {
     public void setUrlEntrega(String urlEntrega) { this.urlEntrega = urlEntrega; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public Boolean getXpCreditado() { return xpCreditado; }
+    public void setXpCreditado(Boolean xpCreditado) { this.xpCreditado = xpCreditado; }
     public OffsetDateTime getDataSubmissao() { return dataSubmissao; }
     public void setDataSubmissao(OffsetDateTime dataSubmissao) { this.dataSubmissao = dataSubmissao; }
 }

@@ -52,12 +52,13 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                // público: front estático, saúde, login e cadastro de talento
+                // público: front estático, saúde, login, cadastro de talento e documentos legais
                 .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/data/**", "/favicon.ico").permitAll()
+                .requestMatchers("/privacidade.html", "/termos.html", "/documentos/**").permitAll()
                 .requestMatchers("/actuator/health", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
                 // administração: só ADMIN
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/admin/**", "/api/validacao/**").hasRole("ADMIN")
                 // triagem e recrutamento: só RECRUTADOR (regra de dono da vaga no serviço)
                 .requestMatchers("/api/ranking", "/api/recrutamento/**", "/api/vagas/*/candidatos").hasRole("RECRUTADOR")
                 // resto da API: qualquer usuário autenticado
