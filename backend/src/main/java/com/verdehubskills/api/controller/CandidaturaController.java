@@ -18,7 +18,6 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/candidaturas")
-@PreAuthorize("hasRole('TALENTO')")
 public class CandidaturaController {
 
     private final CandidaturaService candidaturaService;
@@ -30,6 +29,7 @@ public class CandidaturaController {
         this.acessoVagaService = acessoVagaService;
     }
 
+    @PreAuthorize("hasRole('TALENTO')")
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> minhas(@AuthenticationPrincipal UsuarioAutenticado quem) {
         return ResponseEntity.ok(candidaturaService.minhas(quem));
@@ -44,6 +44,7 @@ public class CandidaturaController {
         return ResponseEntity.ok(candidaturaService.daVaga(vagaId));
     }
 
+    @PreAuthorize("hasRole('TALENTO')")
     @PostMapping
     public ResponseEntity<Map<String, Object>> candidatar(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                           @RequestBody Map<String, Object> body) {

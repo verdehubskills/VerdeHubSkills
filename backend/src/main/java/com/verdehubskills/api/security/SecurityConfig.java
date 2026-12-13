@@ -54,7 +54,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // público: front estático, saúde, login, cadastro de talento e documentos legais
                 .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/data/**", "/favicon.ico").permitAll()
-                .requestMatchers("/privacidade.html", "/termos.html", "/documentos/**").permitAll()
+                .requestMatchers("/privacidade.html", "/termos.html", "/documentos/**", "/404.html").permitAll()
+                .requestMatchers("/uploads/**", "/error/**").permitAll()
                 .requestMatchers("/api/fotos/**").permitAll()
                 .requestMatchers("/actuator/health", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
@@ -62,6 +63,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**", "/api/validacao/**", "/api/moderacao/**").hasRole("ADMIN")
                 // triagem e recrutamento: só RECRUTADOR (regra de dono da vaga no serviço)
                 .requestMatchers("/api/ranking", "/api/recrutamento/**", "/api/vagas/*/candidatos").hasRole("RECRUTADOR")
+                .requestMatchers("/api/candidaturas/vaga").hasAnyRole("RECRUTADOR", "ADMIN")
                 // resto da API: qualquer usuário autenticado
                 .anyRequest().authenticated()
             )

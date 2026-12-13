@@ -757,6 +757,10 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/data/seed.json":
             return self._send_json(DATA)
 
+        # Página inexistente: devolve a 404 amigável (o Java faz o mesmo com error/404.html).
+        caminho = ROOT / "frontend" / parsed.path.lstrip("/")
+        if not parsed.path.startswith("/api/") and not caminho.exists() and "." in parsed.path:
+            return self._send_json({"erro": "Página não encontrada"}, 404)
         return super().do_GET()
 
     def do_GET_candidaturas(self, quem):
