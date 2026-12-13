@@ -2034,7 +2034,7 @@ async function carregarUsuariosAdmin() {
   const corpo = document.getElementById("admin-usuarios");
   if (!corpo) return;
   if (!apiOnline) {
-    corpo.innerHTML = '<tr><td colspan="5" class="muted-sm">O painel do admin precisa da API online (rode testar.bat ou o back Java).</td></tr>';
+    corpo.innerHTML = '<tr><td colspan="6" class="muted-sm">O painel do admin precisa da API online (rode testar.bat ou o back Java).</td></tr>';
     return;
   }
   try {
@@ -2048,13 +2048,14 @@ async function carregarUsuariosAdmin() {
       return `<tr>
         <td><strong>${escaparHtml(u.nomeExibicao || u.email)}</strong><br><span class="muted-sm">${escaparHtml(u.email)}</span></td>
         <td>${escaparHtml(u.papel)}${u.empresa ? '<br><span class="muted-sm">' + escaparHtml(u.empresa) + "</span>" : ""}</td>
+        <td>${u.telefone || u.emailContato ? escaparHtml(u.telefone || "") + (u.telefone && u.emailContato ? "<br>" : "") + '<span class="muted-sm">' + escaparHtml(u.emailContato || "") + "</span>" : '<span class="muted-sm">—</span>'}</td>
         <td>${u.ativo ? '<span class="pill-green-soft">ativo</span>' : '<span class="muted-sm">inativo</span>'}</td>
         <td>${u.trocarSenha ? "senha temporária" : "—"}</td>
         <td>${acao}</td>
       </tr>`;
     }).join("");
   } catch (e) {
-    corpo.innerHTML = '<tr><td colspan="5" class="muted-sm">Não foi possível carregar os usuários.</td></tr>';
+    corpo.innerHTML = '<tr><td colspan="6" class="muted-sm">Não foi possível carregar os usuários.</td></tr>';
   }
 }
 
@@ -2067,6 +2068,10 @@ async function criarRecrutadorAdmin(event) {
   const empresa = (document.getElementById("admin-empresa")?.value || "").trim();
   const responsavel = (document.getElementById("admin-responsavel")?.value || "").trim();
   const email = (document.getElementById("admin-email")?.value || "").trim().toLowerCase();
+  const emailContato = (document.getElementById("admin-email-contato")?.value || "").trim();
+  const telefone = (document.getElementById("admin-telefone")?.value || "").trim();
+  const cnpj = (document.getElementById("admin-cnpj")?.value || "").trim();
+  const site = (document.getElementById("admin-site")?.value || "").trim();
   const saida = document.getElementById("admin-resultado");
   if (!empresa || !responsavel || !email) {
     if (saida) saida.innerHTML = '<span style="color:#f87171">Preencha empresa, responsável e e-mail.</span>';
@@ -2075,7 +2080,7 @@ async function criarRecrutadorAdmin(event) {
   try {
     const resp = await apiFetch("/api/admin/recrutadores", {
       method: "POST",
-      body: JSON.stringify({ nomeEmpresa: empresa, responsavel, email })
+      body: JSON.stringify({ nomeEmpresa: empresa, responsavel, email, emailContato, telefone, cnpj, site })
     });
     const dados = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar o recrutador.");
@@ -2085,6 +2090,8 @@ async function criarRecrutadorAdmin(event) {
         <strong>Recrutador criado.</strong><br>
         E-mail: <code>${escaparHtml(dados.email)}</code><br>
         Senha temporária: <code>${escaparHtml(dados.senhaTemporaria)}</code><br>
+        ${dados.telefone ? "Telefone: " + escaparHtml(dados.telefone) + "<br>" : ""}
+        ${dados.emailContato ? "Contato da vaga: " + escaparHtml(dados.emailContato) + "<br>" : ""}
         <span class="muted-sm">Entregue por canal privado. No primeiro acesso ele será obrigado a trocar a senha.</span>
       </div>`;
     }
@@ -2109,6 +2116,132 @@ async function alternarAtivoUsuario(usuarioId, ativo) {
     mostrarToast(ativo ? "Conta ativada." : "Conta desativada. Ela não consegue mais entrar.");
     carregarUsuariosAdmin();
   } catch (_) {}
+}
+
+// ---------------------------------------------------------
+// MODERAÇÃO DE PERFIS (admin): foto e conteúdo antes da entrevista
+// ---------------------------------------------------------
+function seloModeracao(status) {
+  if (status === "APROVADO") return '<span class="pill-green-soft">aprovado</span>';
+  if (status === "BLOQUEADO") return '<span class="pill-outline" style="border-color:#b91c1c;color:#f87171">bloqueado</span>';
+  return '<span class="pill-outline">aguardando</span>';
+}
+
+async function carregarModeracaoAdmin() {
+  const caixa = document.getElementById("admin-moderacao");
+  if (!caixa) return;
+  if (!apiOnline) {
+    caixa.innerHTML = '<p class="muted-sm">A conferência de perfis precisa da API online.</p>';
+    return;
+  }
+  try {
+    const resp = await apiFetch("/api/moderacao/perfis");
+    if (!resp.ok) throw new Error("falha");
+    const lista = await resp.json();
+    if (!lista.length) {
+      caixa.innerHTML = '<p class="muted-sm">Nenhum perfil aguardando conferência.</p>';
+      return;
+    }
+    caixa.innerHTML = lista.map((p) => {
+      const cur = p.curriculo || {};
+      const foto = p.fotoUrl
+        ? `<img src="${escaparHtml(p.fotoUrl)}" alt="Foto do perfil" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid #334155" onerror="this.style.display='none'" />`
+        : '<div class="avatar-circle" style="width:64px;height:64px;font-size:20px">' + escaparHtml((p.nome || "T")[0] || "T") + "</div>";
+      return `
+      <div class="surface-card" style="margin-bottom:12px;padding:14px">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          ${foto}
+          <div style="flex:1;min-width:0">
+            <div class="card-top-row">
+              <div>
+                <strong>${escaparHtml(p.nome || "Sem nome")}</strong> · <span class="muted-sm">${escaparHtml(p.codigoAnonimo || "")}</span>
+                <br><span class="muted-sm">${escaparHtml(p.email || "sem e-mail")}${p.telefone ? " · " + escaparHtml(p.telefone) : ""}</span>
+                <br><span class="muted-sm">${escaparHtml([p.logradouro, p.numero, p.bairro, p.municipio, p.estado].filter(Boolean).join(", ") || "endereço não informado")}${p.cep ? " · CEP " + escaparHtml(p.cep) : ""}</span>
+              </div>
+              ${seloModeracao(p.statusModeracao)}
+            </div>
+            <p class="muted-sm" style="margin:8px 0 0">
+              ${p.areaProfissional ? "Área: " + escaparHtml(p.areaProfissional) + " · " : ""}
+              ${p.disponibilidade ? "Disponibilidade: " + escaparHtml(p.disponibilidade) + " · " : ""}
+              XP ${p.xp || 0} · currículo ${p.percentualCurriculo || 0}% · ${(p.competencias || []).length} competência(s)
+            </p>
+            ${cur.tituloProfissional || cur.resumo ? `<p class="muted-sm" style="margin:8px 0 0"><strong>${escaparHtml(cur.tituloProfissional || "")}</strong> ${escaparHtml((cur.resumo || "").slice(0, 220))}</p>` : ""}
+            ${p.motivoModeracao ? `<p class="muted-sm" style="margin:6px 0 0;color:#f87171">Motivo do bloqueio: ${escaparHtml(p.motivoModeracao)}</p>` : ""}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <button class="btn-primary-sm" onclick="moderarPerfil(${p.id}, 'APROVADO')">Aprovar</button>
+              <button class="btn-outline-sm" onclick="bloquearPerfil(${p.id})">Bloquear</button>
+              <button class="btn-outline-sm" onclick="verPerfilModeracao(${p.id})">Ver perfil completo</button>
+              ${p.fotoUrl ? `<a class="btn-outline-sm" href="${escaparHtml(p.fotoUrl)}" target="_blank" rel="noopener">Ver foto</a>` : ""}
+            </div>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+  } catch (_) {
+    caixa.innerHTML = '<p class="muted-sm">Não foi possível carregar a fila de perfis.</p>';
+  }
+}
+
+/** O admin precisa ver TUDO antes de aprovar: dados, endereço, currículo, foto e competências. */
+async function verPerfilModeracao(talentoId) {
+  try {
+    const resp = await apiFetch(`/api/moderacao/perfis/${talentoId}`);
+    if (!resp.ok) throw new Error("Não foi possível abrir o perfil.");
+    const p = await resp.json();
+    const cur = p.curriculo || {};
+    const linha = (rotulo, valor) =>
+      `<div style="display:flex;gap:8px;padding:3px 0"><span class="muted-sm" style="min-width:150px">${rotulo}</span><span>${escaparHtml(valor || "—")}</span></div>`;
+    const comps = (p.competencias || []).map((c) => `${escaparHtml(c.nome || "")} (${c.proficiencia || 0}%)`).join(" · ");
+    abrirModal(`
+      <div class="card-top-row" style="margin-bottom:10px">
+        <h3 style="margin:0">${escaparHtml(p.nome || "Sem nome")} · ${escaparHtml(p.codigoAnonimo || "")}</h3>
+        ${seloModeracao(p.statusModeracao)}
+      </div>
+      ${p.fotoUrl ? `<img src="${escaparHtml(p.fotoUrl)}" alt="Foto do perfil" style="width:100%;max-width:260px;border-radius:12px;border:1px solid #334155;margin-bottom:10px" />` : '<p class="muted-sm">Sem foto no perfil.</p>'}
+      ${linha("E-mail", p.email)}
+      ${linha("Telefone", p.telefone)}
+      ${linha("Nascimento", p.dataNascimento)}
+      ${linha("Gênero", p.genero)}
+      ${linha("Endereço", [p.logradouro, p.numero, p.complemento, p.bairro].filter(Boolean).join(", "))}
+      ${linha("Cidade / UF", [p.municipio, p.estado].filter(Boolean).join(" / "))}
+      ${linha("CEP", p.cep)}
+      ${linha("Disponibilidade", p.disponibilidade)}
+      ${linha("Área de interesse", p.areaProfissional)}
+      ${linha("XP", String(p.xp || 0))}
+      ${linha("Currículo preenchido", (p.percentualCurriculo || 0) + "%")}
+      ${linha("Competências", comps)}
+      <hr style="border-color:#334155;margin:12px 0" />
+      ${linha("Título profissional", cur.tituloProfissional)}
+      <div style="margin-top:8px"><span class="muted-sm">Resumo</span><p style="margin:4px 0 0;white-space:pre-wrap">${escaparHtml(cur.resumo || "—")}</p></div>
+      <div style="margin-top:8px"><span class="muted-sm">Experiências</span><p style="margin:4px 0 0;white-space:pre-wrap">${escaparHtml(cur.experiencias || "—")}</p></div>
+      <div style="margin-top:8px"><span class="muted-sm">Formação</span><p style="margin:4px 0 0;white-space:pre-wrap">${escaparHtml(cur.formacao || "—")}</p></div>
+    `);
+  } catch (e) {
+    mostrarToast(e.message);
+  }
+}
+
+async function moderarPerfil(talentoId, status, motivo) {
+  try {
+    const resp = await apiFetch(`/api/moderacao/perfis/${talentoId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, motivo: motivo || "" })
+    });
+    if (!resp.ok) {
+      const d = await resp.json().catch(() => ({}));
+      throw new Error(d.erro || "Não foi possível registrar a decisão.");
+    }
+    mostrarToast(status === "APROVADO" ? "Perfil aprovado." : "Perfil bloqueado.");
+    carregarModeracaoAdmin();
+  } catch (e) {
+    mostrarToast(e.message);
+  }
+}
+
+function bloquearPerfil(talentoId) {
+  const motivo = window.prompt("Motivo do bloqueio (o talento vê este texto):", "Foto ou texto inadequado");
+  if (motivo === null) return;
+  moderarPerfil(talentoId, "BLOQUEADO", motivo);
 }
 
 // ---------------------------------------------------------
@@ -2412,6 +2545,7 @@ function navegar(secaoId) {
       return;
     }
     carregarUsuariosAdmin();
+    carregarModeracaoAdmin();
   }
 
   document.querySelectorAll(".view-section").forEach((sec) => sec.classList.add("hidden"));

@@ -11,5 +11,8 @@ public record UsuarioAdminDTO(
         String nomeExibicao,
         Integer talentoId,
         Integer recrutadorId,
-        String empresa
+        String empresa,
+        String responsavel,
+        String emailContato,
+        String telefone
 ) {}

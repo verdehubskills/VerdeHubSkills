@@ -508,8 +508,8 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             quem = self._exigir([auth_mock.PAPEL_ADMIN])
             if not quem:
                 return
-            fila = [perfil_completo(t["id"]) for t in TALENTOS]
-            fila += [perfil_completo(tid) for tid in PERFIS if tid not in {t["id"] for t in TALENTOS}]
+            # Fila do admin: só contas de verdade (não os 100 talentos de demonstração).
+            fila = [perfil_completo(tid) for tid in PERFIS]
             return self._send_json([x for x in fila if x["statusModeracao"] != "APROVADO"])
 
         if parsed.path.startswith("/api/moderacao/perfis/"):
@@ -662,10 +662,14 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             if erro:
                 return self._send_json(erro[1], erro[0])
             usuario, senha_temporaria, recrutador_id = criado
+            contato = usuario.get("contato") or {}
             return self._send_json({
                 "usuarioId": usuario["id"], "recrutadorId": recrutador_id, "email": usuario["email"],
                 "senhaTemporaria": senha_temporaria, "trocarSenha": True,
                 "mensagem": "Recrutador criado. Entregue a senha temporária por canal privado; ele será obrigado a trocá-la no primeiro acesso.",
+                "empresa": usuario["nome_exibicao"], "responsavel": contato.get("responsavel"),
+                "emailContato": contato.get("email_contato"), "telefone": contato.get("telefone"),
+                "cnpj": contato.get("cnpj"), "site": contato.get("site"),
             }, 201)
 
         # Daqui para baixo tudo exige login e papel.

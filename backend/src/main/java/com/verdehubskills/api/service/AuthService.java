@@ -134,6 +134,11 @@ public class AuthService {
         recrutador.setNomeEmpresa(req.nomeEmpresa().trim());
         recrutador.setResponsavel(req.responsavel().trim());
         recrutador.setEmail(email);
+        // Contato da empresa: sem ele o talento não tem como falar com quem publica a vaga.
+        recrutador.setEmailContato(limpar(req.emailContato()) != null ? limpar(req.emailContato()) : email);
+        recrutador.setTelefone(limpar(req.telefone()));
+        recrutador.setCnpj(limpar(req.cnpj()));
+        recrutador.setSite(limpar(req.site()));
         recrutador = recrutadorRepository.save(recrutador);
 
         String senhaTemporaria = gerarSenhaTemporaria();
@@ -149,7 +154,9 @@ public class AuthService {
 
         return new RecrutadorCriadoResponseDTO(
                 usuario.getId(), recrutador.getId(), email, senhaTemporaria, true,
-                "Recrutador criado. Entregue a senha temporária por canal privado; ele será obrigado a trocá-la no primeiro acesso.");
+                "Recrutador criado. Entregue a senha temporária por canal privado; ele será obrigado a trocá-la no primeiro acesso.",
+                recrutador.getNomeEmpresa(), recrutador.getResponsavel(), recrutador.getEmailContato(),
+                recrutador.getTelefone(), recrutador.getCnpj(), recrutador.getSite());
     }
 
     @Transactional(readOnly = true)
@@ -260,10 +267,21 @@ public class AuthService {
     private UsuarioAdminDTO paraAdminDTO(Usuario u) {
         String empresa = u.getRecrutadorId() == null ? null
                 : recrutadorRepository.findById(u.getRecrutadorId()).map(Recrutador::getNomeEmpresa).orElse(null);
+        Recrutador rec = u.getRecrutadorId() == null ? null
+                : recrutadorRepository.findById(u.getRecrutadorId()).orElse(null);
         return new UsuarioAdminDTO(u.getId(), u.getEmail(), u.getPapel(),
                 Boolean.TRUE.equals(u.getAtivo()), Boolean.TRUE.equals(u.getPendente()),
                 Boolean.TRUE.equals(u.getTrocarSenha()), nomeExibicao(u),
-                u.getTalentoId(), u.getRecrutadorId(), empresa);
+                u.getTalentoId(), u.getRecrutadorId(), empresa,
+                rec == null ? null : rec.getResponsavel(),
+                rec == null ? null : rec.getEmailContato(),
+                rec == null ? null : rec.getTelefone());
+    }
+
+    private static String limpar(String valor) {
+        if (valor == null) return null;
+        String v = valor.trim();
+        return v.isEmpty() ? null : v;
     }
 
     private static String normalizar(String email) {

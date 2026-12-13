@@ -749,8 +749,19 @@
             <label for="admin-responsavel" style="margin-top:10px">Responsável</label>
             <input id="admin-responsavel" type="text" placeholder="Quem vai usar o portal" required />
 
-            <label for="admin-email" style="margin-top:10px">E-mail de acesso</label>
+            <label for="admin-email" style="margin-top:10px">E-mail de acesso (login)</label>
             <input id="admin-email" type="email" placeholder="recrutamento@empresa.com" required />
+
+            <div class="form-grid-2" style="margin-top:10px">
+              <div><label for="admin-email-contato">E-mail de contato da vaga</label>
+                <input id="admin-email-contato" type="email" placeholder="rh@empresa.com" /></div>
+              <div><label for="admin-telefone">Telefone / WhatsApp</label>
+                <input id="admin-telefone" type="tel" placeholder="(51) 3333-0000" /></div>
+              <div><label for="admin-cnpj">CNPJ</label>
+                <input id="admin-cnpj" type="text" placeholder="00.000.000/0001-00" /></div>
+              <div><label for="admin-site">Site</label>
+                <input id="admin-site" type="text" placeholder="empresa.com.br" /></div>
+            </div>
 
             <button type="submit" class="btn-primary-full" style="margin-top:14px">Criar recrutador</button>
           </form>
@@ -776,15 +787,33 @@
               <tr>
                 <th style="text-align:left">Usuário</th>
                 <th style="text-align:left">Papel</th>
+                <th style="text-align:left">Contato</th>
                 <th style="text-align:left">Situação</th>
                 <th style="text-align:left">Senha</th>
                 <th style="text-align:left">Ação</th>
               </tr>
             </thead>
             <tbody id="admin-usuarios">
-              <tr><td colspan="5" class="muted-sm">Carregando…</td></tr>
+              <tr><td colspan="6" class="muted-sm">Carregando…</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- Moderação: o admin confere o perfil completo antes de liberar para entrevista -->
+      <div class="card" style="margin-top:18px">
+        <div class="card-top-row">
+          <div>
+            <h3 style="margin:0">Conferência de perfis</h3>
+            <p class="muted-sm" style="margin:4px 0 0">
+              Veja nome, contato, foto e currículo: aprove o que cumpre os requisitos e bloqueie o que
+              tiver conteúdo ofensivo ou foto indevida. Perfil bloqueado não avança para entrevista.
+            </p>
+          </div>
+          <button class="btn-outline-sm" onclick="carregarModeracaoAdmin()">Atualizar fila</button>
+        </div>
+        <div id="admin-moderacao" style="margin-top:14px">
+          <p class="muted-sm">Carregando…</p>
         </div>
       </div>
     </section>

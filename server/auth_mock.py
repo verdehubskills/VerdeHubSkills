@@ -195,23 +195,41 @@ def criar_recrutador(body):
     PROXIMO_ID[0] += 1
     senha_temporaria = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789") for _ in range(12))
     recrutador_id = 900 + PROXIMO_ID[0]
+    # Contato da empresa: sem ele o talento não tem como falar com quem publica a vaga.
+    contato = {
+        "responsavel": (body.get("responsavel") or "").strip(),
+        "email_contato": (body.get("emailContato") or email).strip(),
+        "telefone": (body.get("telefone") or "").strip(),
+        "cnpj": (body.get("cnpj") or "").strip(),
+        "site": (body.get("site") or "").strip(),
+    }
     usuario = {
         "id": PROXIMO_ID[0], "email": email, "senha_hash": bcrypt_hash(senha_temporaria),
         "papel": PAPEL_RECRUTADOR, "ativo": True, "pendente": False, "trocar_senha": True,
         "talento_id": None, "recrutador_id": recrutador_id,
         "nome_exibicao": (body.get("nomeEmpresa") or "Recrutador"),
+        "contato": contato,
     }
     USUARIOS.append(usuario)
     return (usuario, senha_temporaria, recrutador_id), None
 
 
 def listar_usuarios():
-    return [{
-        "id": u["id"], "email": u["email"], "papel": u["papel"], "ativo": u["ativo"],
-        "pendente": u["pendente"], "trocarSenha": u["trocar_senha"],
-        "nomeExibicao": u["nome_exibicao"], "talentoId": u["talento_id"],
-        "recrutadorId": u["recrutador_id"], "empresa": None,
-    } for u in USUARIOS]
+    """Lista para o admin: inclui o contato da empresa recrutadora (dado do recrutador)."""
+    saida = []
+    for u in USUARIOS:
+        contato = u.get("contato") or {}
+        saida.append({
+            "id": u["id"], "email": u["email"], "papel": u["papel"], "ativo": u["ativo"],
+            "pendente": u["pendente"], "trocarSenha": u["trocar_senha"],
+            "nomeExibicao": u["nome_exibicao"], "talentoId": u["talento_id"],
+            "recrutadorId": u["recrutador_id"],
+            "empresa": u["nome_exibicao"] if u["papel"] == PAPEL_RECRUTADOR else None,
+            "responsavel": contato.get("responsavel"),
+            "emailContato": contato.get("email_contato"),
+            "telefone": contato.get("telefone"),
+        })
+    return saida
 
 
 def definir_ativo(usuario_id, ativo, quem):

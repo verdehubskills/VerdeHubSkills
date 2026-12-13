@@ -10,5 +10,11 @@ public record RecrutadorCriadoResponseDTO(
         String email,
         String senhaTemporaria,
         boolean trocarSenha,
-        String mensagem
+        String mensagem,
+        String empresa,
+        String responsavel,
+        String emailContato,
+        String telefone,
+        String cnpj,
+        String site
 ) {}

@@ -16,4 +16,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     boolean existsByEmailIgnoreCase(String email);
 
     List<Usuario> findByPapelOrderByEmailAsc(String papel);
+
+    /** Contas de talento de verdade (não os talentos de demonstração do seed). */
+    List<Usuario> findByPapelAndTalentoIdIsNotNull(String papel);
 }

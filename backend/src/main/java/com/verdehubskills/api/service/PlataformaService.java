@@ -24,6 +24,7 @@ public class PlataformaService {
     private final SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository;
     private final TalentoTrilhaRepository talentoTrilhaRepository;
     private final ConsentimentoService consentimentoService;
+    private final UsuarioRepository usuarioRepository;
 
     public PlataformaService(
             TalentoRepository talentoRepository,
@@ -35,7 +36,8 @@ public class PlataformaService {
             RecrutadorRepository recrutadorRepository,
             SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository,
             TalentoTrilhaRepository talentoTrilhaRepository,
-            ConsentimentoService consentimentoService
+            ConsentimentoService consentimentoService,
+            UsuarioRepository usuarioRepository
     ) {
         this.talentoRepository = talentoRepository;
         this.talentoCompetenciaRepository = talentoCompetenciaRepository;
@@ -47,6 +49,7 @@ public class PlataformaService {
         this.solicitacaoEntrevistaRepository = solicitacaoEntrevistaRepository;
         this.talentoTrilhaRepository = talentoTrilhaRepository;
         this.consentimentoService = consentimentoService;
+        this.usuarioRepository = usuarioRepository;
     }
 
     public TalentoPerfilDTO buscarPerfilTalento(Integer id) {
@@ -228,11 +231,16 @@ public class PlataformaService {
         return perfilCompleto(talentoId);
     }
 
-    /** Fila de moderação para o admin: perfis com conteúdo a conferir. */
+    /**
+     * Fila de moderação para o admin: contas de verdade com conteúdo a conferir.
+     * Os talentos de demonstração (seed) ficam de fora — eles não têm foto nem texto do titular.
+     */
     @Transactional(readOnly = true)
     public List<PerfilCompletoDTO> filaModeracao() {
         List<PerfilCompletoDTO> fila = new ArrayList<>();
-        for (Talento t : talentoRepository.findAll()) {
+        for (Usuario u : usuarioRepository.findByPapelAndTalentoIdIsNotNull(Usuario.PAPEL_TALENTO)) {
+            Talento t = talentoRepository.findById(u.getTalentoId()).orElse(null);
+            if (t == null) continue;
             String st = t.getStatusModeracao() == null ? "PENDENTE" : t.getStatusModeracao();
             if (!"APROVADO".equalsIgnoreCase(st)) fila.add(perfilCompleto(t.getId()));
         }

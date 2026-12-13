@@ -5,11 +5,16 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Corpo de POST /api/admin/recrutadores. Só ADMIN chama. O recrutador recebe uma
- * senha temporária e é obrigado a trocá-la no primeiro acesso (ADR 0004).
+ * Dados que o ADMIN informa ao criar o acesso de uma empresa recrutadora.
+ * O contato (e-mail da empresa, telefone, CNPJ, site) é dado do recrutador:
+ * fica guardado e é usado nas vagas e nas entrevistas, nunca no ranking do talento.
  */
 public record CriarRecrutadorRequestDTO(
         @NotBlank @Size(max = 150) String nomeEmpresa,
         @NotBlank @Size(max = 100) String responsavel,
-        @NotBlank @Email @Size(max = 150) String email
+        @NotBlank @Email @Size(max = 150) String email,
+        @Email @Size(max = 150) String emailContato,
+        @Size(max = 40) String telefone,
+        @Size(max = 20) String cnpj,
+        @Size(max = 150) String site
 ) {}
