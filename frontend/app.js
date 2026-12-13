@@ -677,7 +677,10 @@ function abrirSessaoComResposta(dados) {
   } else {
     // O painel do talento é SEMPRE o perfil da conta logada: nunca o de outro talento.
     if (sessaoAtual.codigo) talentoAtivoCodigo = sessaoAtual.codigo;
-    carregarPerfilDoTalentoLogado();
+    carregarPerfilDoTalentoLogado().then(() => {
+      popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
+      renderTudo();
+    });
     navegar("talento");
     mostrarToast("Login como Talento · você vê apenas o seu perfil.");
   }
@@ -727,7 +730,22 @@ async function carregarPerfilDoTalentoLogado() {
         validada: true
       })),
       novo: !!p.novo,
-      curriculo: p.curriculo || PERFIL_PROPRIO.curriculo || {}
+      curriculo: p.curriculo || PERFIL_PROPRIO.curriculo || {},
+      email: p.email || sessaoAtual.usuario,
+      cep: p.cep || "",
+      logradouro: p.logradouro || "",
+      numero: p.numero || "",
+      complemento: p.complemento || "",
+      bairro: p.bairro || "",
+      estado: p.estado || PERFIL_PROPRIO.estado || "RS",
+      telefone: p.telefone || "",
+      dataNascimento: p.dataNascimento || "",
+      genero: p.genero || "",
+      disponibilidade: p.disponibilidade || "",
+      areaProfissional: p.areaProfissional || "",
+      fotoUrl: p.fotoUrl || "",
+      statusModeracao: p.statusModeracao || "PENDENTE",
+      motivoModeracao: p.motivoModeracao || ""
     });
   } catch (_) {}
 }
@@ -745,6 +763,20 @@ function carregarSessaoSalva() {
       }
     }
   } catch (_) {}
+  // Recarregar a página não pode devolver o painel de demonstração (#087):
+  // a sessão salva volta com o perfil da conta e a tela do papel dela.
+  if (sessaoAtual && sessaoAtual.role === "talento") {
+    if (sessaoAtual.codigo) talentoAtivoCodigo = sessaoAtual.codigo;
+    carregarPerfilDoTalentoLogado().then(() => {
+      popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
+      renderTudo();
+    });
+    navegar("talento");
+  } else if (sessaoAtual && sessaoAtual.role === "recrutador") {
+    navegar("recrutador");
+  } else if (sessaoAtual && sessaoAtual.role === "admin") {
+    navegar("admin");
+  }
   aplicarEstadoSessaoNaUI();
 }
 
@@ -779,8 +811,15 @@ function aplicarEstadoSessaoNaUI() {
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
     if (avatar) avatar.textContent = "T";
-    if (nome) nome.textContent = ativo ? ativo.codigo : "TALENTO-#087";
-    if (sub) sub.textContent = `Talento · ${ativo ? ativo.municipio : "Canoas"}, ${ativo ? ativo.estado || "RS" : "RS"}`;
+    // Nome na frente (o código anônimo vai na segunda linha): o card precisa ser legível.
+    if (nome) {
+      nome.textContent = (sessaoAtual && sessaoAtual.nome) || (ativo && ativo.nome) || "Talento";
+      nome.title = (ativo && ativo.codigo) || "";
+    }
+    if (sub) {
+      const cidade = (sessaoAtual && sessaoAtual.municipio) || (ativo && ativo.municipio) || "";
+      sub.textContent = `Talento · ${(ativo && ativo.codigo) || "—"}${cidade ? " · " + cidade : ""}`;
+    }
   } else if (role === "recrutador") {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
@@ -973,6 +1012,7 @@ async function processarTrocaSenha(event) {
 
 function fazerLogout() {
   sessaoAtual = null;
+  for (const k of Object.keys(PERFIL_PROPRIO)) delete PERFIL_PROPRIO[k];
   const caixaNovo = document.getElementById("boas-vindas-novo");
   if (caixaNovo) caixaNovo.classList.add("hidden");
   try {
@@ -998,6 +1038,14 @@ let estadoSelecionadoTalento = "TODOS";
 function popularSeletorTalentosPorEstado(estadoFiltro = estadoSelecionadoTalento) {
   const select = document.getElementById("seletor-talento-demo");
   if (!select) return;
+  // Qualquer sessão (talento, recrutador ou admin) esconde a lista de talentos de demonstração.
+  if (sessaoAtual) {
+    select.classList.add("hidden");
+    select.innerHTML = "";
+    const seletorUf = document.getElementById("seletor-estado-talento");
+    if (seletorUf) seletorUf.classList.add("hidden");
+    return;
+  }
   // Logado como talento não existe "trocar de talento": o painel é o dele.
   const logado = sessaoAtual && sessaoAtual.role === "talento";
   select.classList.toggle("hidden", !!logado);
@@ -1154,8 +1202,19 @@ function obterRankingOrdenado() {
 }
 
 function obterTalentoAtivo() {
-  // Logado como talento: o painel mostra o perfil da conta logada, nunca outro talento.
-  if (sessaoAtual && sessaoAtual.role === "talento" && PERFIL_PROPRIO.codigo) return PERFIL_PROPRIO;
+  // Logado como talento: o painel mostra SEMPRE o perfil da conta logada. Se o servidor
+  // ainda não respondeu, devolve o perfil local (nome/código do login) — nunca o #087.
+  if (sessaoAtual && sessaoAtual.role === "talento") {
+    if (!PERFIL_PROPRIO.codigo && sessaoAtual.codigo) {
+      PERFIL_PROPRIO.codigo = sessaoAtual.codigo;
+      PERFIL_PROPRIO.nome = sessaoAtual.nome || "";
+      PERFIL_PROPRIO.municipio = sessaoAtual.municipio || "";
+      PERFIL_PROPRIO.competencias = PERFIL_PROPRIO.competencias || [];
+      PERFIL_PROPRIO.xp = PERFIL_PROPRIO.xp || 0;
+    }
+    return PERFIL_PROPRIO;
+  }
+  // Sem sessão: modo demonstração, com a lista de talentos de exemplo.
   return DATA.talentos.find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
 }
 
@@ -1265,9 +1324,12 @@ function renderTudo() {
 
   const saud = document.getElementById("talento-saudacao");
   if (saud) {
-    saud.textContent = sessaoAtual && sessaoAtual.role === "talento"
-      ? `Olá, ${sessaoAtual.nome || ativo.codigo}. Seu painel mostra apenas o seu perfil: complete o currículo, faça as trilhas e os desafios para ganhar XP.`
-      : `Olá, ${ativo.codigo} (${ativo.municipio}, ${ativo.estado}). Seu potencial conecta você a oportunidades reais.`;
+    if (sessaoAtual && sessaoAtual.role === "talento") {
+      const nome = sessaoAtual.nome || ativo.nome || "Talento";
+      saud.textContent = `Olá, ${nome} (${ativo.codigo}). Seu painel mostra apenas o seu perfil: complete o currículo, faça as trilhas e os desafios para ganhar XP.`;
+    } else {
+      saud.textContent = `Olá, ${ativo.codigo} (${ativo.municipio}, ${ativo.estado}). Seu potencial conecta você a oportunidades reais.`;
+    }
   }
 
   const xpTxt = document.getElementById("xptext");
@@ -2062,20 +2124,52 @@ function percentualCurriculo(cur) {
   return Math.round((preenchidos / campos.length) * 100);
 }
 
+/** Preenche o formulário do perfil com o que já está salvo na conta. */
 function abrirCurriculo() {
   if (!sessaoAtual || sessaoAtual.role !== "talento") {
-    mostrarToast("Entre como talento para editar o seu currículo.");
+    mostrarToast("Entre como talento para editar o seu perfil.");
     return;
   }
+  const p = PERFIL_PROPRIO || {};
   const cur = lerCurriculo();
   const set = (id, valor) => {
     const el = document.getElementById(id);
     if (el) el.value = valor || "";
   };
+  set("cur-nome", p.nome || sessaoAtual.nome);
+  set("cur-email", p.email || sessaoAtual.usuario);
+  set("cur-nascimento", p.dataNascimento);
+  set("cur-genero", p.genero);
+  set("cur-telefone", p.telefone);
+  set("cur-cep", p.cep);
+  set("cur-logradouro", p.logradouro);
+  set("cur-numero", p.numero);
+  set("cur-complemento", p.complemento);
+  set("cur-bairro", p.bairro);
+  set("cur-cidade", p.municipio || sessaoAtual.municipio);
+  set("cur-estado", p.estado);
+  set("cur-disponibilidade", p.disponibilidade);
+  set("cur-area", p.areaProfissional);
+  set("cur-foto", p.fotoUrl);
   set("cur-titulo", cur.tituloProfissional);
   set("cur-resumo", cur.resumo);
   set("cur-exp", cur.experiencias);
   set("cur-formacao", cur.formacao);
+
+  const status = document.getElementById("cur-status-moderacao");
+  if (status) {
+    if (p.statusModeracao === "BLOQUEADO") {
+      status.textContent = "Perfil bloqueado pela moderação: " + (p.motivoModeracao || "conteúdo inadequado") + ". Corrija e salve para reenviar.";
+      status.style.color = "#f87171";
+    } else if (p.statusModeracao === "APROVADO") {
+      status.textContent = "Perfil aprovado na conferência do administrador.";
+      status.style.color = "#86efac";
+    } else {
+      status.textContent = "Perfil aguardando conferência do administrador.";
+      status.style.color = "";
+    }
+  }
+
   const modal = document.getElementById("curriculo-modal");
   if (modal) modal.classList.remove("hidden");
 }
@@ -2085,25 +2179,78 @@ function fecharModalCurriculo() {
   if (modal) modal.classList.add("hidden");
 }
 
+/** Busca o endereço pelo CEP (ViaCEP). Só preenche o que estiver vazio. */
+async function buscarCep(valor) {
+  const cep = (valor || "").replace(/\D/g, "");
+  if (cep.length !== 8) return;
+  try {
+    const r = await fetch("https://viacep.com.br/ws/" + cep + "/json/");
+    const d = await r.json();
+    if (d.erro) {
+      mostrarToast("CEP não encontrado.");
+      return;
+    }
+    const preencher = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && !el.value) el.value = v || "";
+    };
+    preencher("cur-logradouro", d.logradouro);
+    preencher("cur-bairro", d.bairro);
+    preencher("cur-cidade", d.localidade);
+    preencher("cur-estado", d.uf);
+    mostrarToast("Endereço preenchido pelo CEP. Confira o número.");
+  } catch (_) {
+    mostrarToast("Não foi possível consultar o CEP agora. Preencha o endereço à mão.");
+  }
+}
+
 async function salvarCurriculo(event) {
   event.preventDefault();
-  const cur = {
-    tituloProfissional: (document.getElementById("cur-titulo")?.value || "").trim(),
-    resumo: (document.getElementById("cur-resumo")?.value || "").trim(),
-    experiencias: (document.getElementById("cur-exp")?.value || "").trim(),
-    formacao: (document.getElementById("cur-formacao")?.value || "").trim()
+  const val = (id) => (document.getElementById(id)?.value || "").trim();
+  const corpo = {
+    nome: val("cur-nome"),
+    email: val("cur-email"),
+    dataNascimento: val("cur-nascimento"),
+    genero: val("cur-genero"),
+    telefone: val("cur-telefone"),
+    cep: val("cur-cep"),
+    logradouro: val("cur-logradouro"),
+    numero: val("cur-numero"),
+    complemento: val("cur-complemento"),
+    bairro: val("cur-bairro"),
+    municipio: val("cur-cidade"),
+    estado: val("cur-estado").toUpperCase(),
+    disponibilidade: val("cur-disponibilidade"),
+    areaProfissional: val("cur-area"),
+    fotoUrl: val("cur-foto"),
+    tituloProfissional: val("cur-titulo"),
+    resumo: val("cur-resumo"),
+    experiencias: val("cur-exp"),
+    formacao: val("cur-formacao")
   };
   try {
-    const r = await apiFetch("/api/lgpd/curriculo", {
-      method: "PATCH",
-      body: JSON.stringify(cur)
+    const r = await apiFetch("/api/lgpd/perfil", { method: "PATCH", body: JSON.stringify(corpo) });
+    Object.assign(PERFIL_PROPRIO, r || {}, {
+      curriculo: (r && r.curriculo) || {
+        tituloProfissional: corpo.tituloProfissional,
+        resumo: corpo.resumo,
+        experiencias: corpo.experiencias,
+        formacao: corpo.formacao
+      }
     });
-    PERFIL_PROPRIO.curriculo = (r && r.curriculo) || cur;
+    if (sessaoAtual) {
+      sessaoAtual.nome = corpo.nome || sessaoAtual.nome;
+      sessaoAtual.municipio = corpo.municipio || sessaoAtual.municipio;
+      try {
+        sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
+      } catch (_) {}
+    }
     fecharModalCurriculo();
+    aplicarEstadoSessaoNaUI();
     atualizarPainelNovoTalento();
-    mostrarToast("Currículo salvo na sua conta.");
+    mostrarToast("Perfil salvo na sua conta.");
   } catch (e) {
-    mostrarToast(e.message || "Não foi possível salvar o currículo agora.");
+    mostrarToast(e.message || "Não foi possível salvar o perfil agora.");
   }
 }
 

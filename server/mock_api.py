@@ -61,6 +61,77 @@ def perfil_de(talento_id):
     }
 
 
+
+# ---------------------------------------------------------
+# Perfil completo do talento (dados pessoais) e moderação
+# ---------------------------------------------------------
+CAMPOS_PERFIL = ["cep", "logradouro", "numero", "complemento", "bairro", "estado", "telefone",
+                 "dataNascimento", "genero", "disponibilidade", "areaProfissional", "fotoUrl"]
+LIMITES = {"cep": 9, "logradouro": 120, "numero": 20, "complemento": 120, "bairro": 80, "estado": 2,
+           "telefone": 40, "dataNascimento": 10, "genero": 20, "disponibilidade": 60,
+           "areaProfissional": 80, "fotoUrl": 300}
+
+
+def perfil_completo(talento_id):
+    base = next((t for t in TALENTOS if t["id"] == talento_id), None) or {}
+    extra = PERFIS.get(talento_id, {})
+    dados = dict(base)
+    dados.update(extra.get("dados") or {})
+    usuario = next((u for u in auth_mock.USUARIOS if u.get("talento_id") == talento_id), None) or {}
+    cur = extra.get("curriculo") or {}
+    preenchidos = sum(1 for k in ("tituloProfissional", "resumo", "experiencias", "formacao") if (cur.get(k) or "").strip())
+    return {
+        "id": talento_id,
+        "codigoAnonimo": dados.get("codigo") or usuario.get("codigo") or "",
+        "nome": dados.get("nome") or usuario.get("nome") or "",
+        "email": dados.get("email") or usuario.get("email") or "",
+        "cep": dados.get("cep") or "",
+        "logradouro": dados.get("logradouro") or "",
+        "numero": dados.get("numero") or "",
+        "complemento": dados.get("complemento") or "",
+        "bairro": dados.get("bairro") or "",
+        "municipio": dados.get("municipio") or "",
+        "estado": dados.get("estado") or "RS",
+        "telefone": dados.get("telefone") or "",
+        "dataNascimento": dados.get("dataNascimento") or "",
+        "genero": dados.get("genero") or "",
+        "disponibilidade": dados.get("disponibilidade") or "",
+        "areaProfissional": dados.get("areaProfissional") or "",
+        "fotoUrl": dados.get("fotoUrl") or "",
+        "xp": extra.get("xp", dados.get("xp", 0)),
+        "percentualCurriculo": round(preenchidos * 100 / 4),
+        "curriculo": cur,
+        "competencias": [c for c in (extra.get("competencias") or dados.get("competencias") or []) if c.get("validada", True)],
+        "trilhasConcluidas": extra.get("trilhas") or dados.get("trilhasIds") or [],
+        "desafiosEntregues": len([x for x in SUBMISSOES if x["talento_id"] == talento_id]),
+        "desafiosAprovados": len([x for x in SUBMISSOES if x["talento_id"] == talento_id and x["status"] == "APROVADO"]),
+        "statusModeracao": extra.get("statusModeracao") or "PENDENTE",
+        "motivoModeracao": extra.get("motivoModeracao") or "",
+    }
+
+
+def salvar_perfil(talento_id, body):
+    p = PERFIS.setdefault(talento_id, {})
+    dados = dict(p.get("dados") or {})
+    if body.get("nome"):
+        dados["nome"] = body["nome"].strip()[:150]
+    if body.get("email"):
+        dados["email"] = body["email"].strip()[:150]
+    if body.get("municipio"):
+        dados["municipio"] = body["municipio"].strip()[:100]
+    for campo in CAMPOS_PERFIL:
+        if campo in body:
+            dados[campo] = (body.get(campo) or "").strip()[:LIMITES[campo]]
+    p["dados"] = dados
+    cur = dict(p.get("curriculo") or {})
+    for campo in ("tituloProfissional", "resumo", "experiencias", "formacao"):
+        if campo in body:
+            cur[campo] = (body.get(campo) or "").strip()[:2000]
+    p["curriculo"] = cur
+    if p.get("statusModeracao") != "BLOQUEADO":
+        p["statusModeracao"] = "PENDENTE"
+    return perfil_completo(talento_id)
+
 def creditar_xp(submissao, proficiencia=None):
     """Credita o XP de uma entrega APROVADA, uma única vez, e grava a competência."""
     if submissao.get("xp_creditado"):
@@ -276,6 +347,32 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
     def do_PATCH(self):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path == "/api/lgpd/perfil":
+            quem = self._exigir([auth_mock.PAPEL_TALENTO])
+            if not quem:
+                return
+            auth_mock.auditar(quem["usuarioId"], "ALTERACAO_DADOS", "titular atualizou o perfil")
+            return self._send_json(salvar_perfil(quem["talentoId"], body))
+
+        if self.path.startswith("/api/moderacao/perfis/"):
+            if self.command == "PATCH":
+                return self.do_PATCH_moderacao(body)
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                tid = int(self.path.rsplit("/", 1)[-1])
+            except ValueError:
+                return self._send_json({"erro": "ID inválido"}, 400)
+            status = (body.get("status") or "PENDENTE").upper()
+            if status not in ("PENDENTE", "APROVADO", "BLOQUEADO"):
+                return self._send_json({"erro": "Status inválido."}, 400)
+            p = PERFIS.setdefault(tid, {})
+            p["statusModeracao"] = status
+            p["motivoModeracao"] = (body.get("motivo") or "")[:255]
+            auth_mock.auditar(quem["usuarioId"], "MODERACAO_PERFIL", f"talento {tid} -> {status}")
+            return self._send_json(perfil_completo(tid))
+
         if self.path == "/api/lgpd/curriculo":
             quem = self._exigir()
             if not quem:
@@ -304,6 +401,23 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return self._send_json(erro[1], erro[0])
             return self._send_json(usuario)
         return self._send_json({"erro": "Endpoint não encontrado"}, 404)
+
+    def do_PATCH_moderacao(self, body):
+        quem = self._exigir([auth_mock.PAPEL_ADMIN])
+        if not quem:
+            return
+        try:
+            tid = int(self.path.rsplit("/", 1)[-1])
+        except ValueError:
+            return self._send_json({"erro": "ID inválido"}, 400)
+        status = (body.get("status") or "PENDENTE").upper()
+        if status not in ("PENDENTE", "APROVADO", "BLOQUEADO"):
+            return self._send_json({"erro": "Status inválido."}, 400)
+        p = PERFIS.setdefault(tid, {})
+        p["statusModeracao"] = status
+        p["motivoModeracao"] = (body.get("motivo") or "")[:255]
+        auth_mock.auditar(quem["usuarioId"], "MODERACAO_PERFIL", f"talento {tid} -> {status}")
+        return self._send_json(perfil_completo(tid))
 
     def do_DELETE(self):
         length = int(self.headers.get("Content-Length", 0))
@@ -368,11 +482,45 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             if quem["papel"] != auth_mock.PAPEL_ADMIN and quem["talentoId"] != tid:
                 return self._send_json({"erro": "Você só pode ver o seu próprio perfil."}, 403)
-            # Perfil real: XP, competências, trilhas e currículo do próprio talento.
+            # Perfil real: XP, competências, trilhas, currículo e contato do próprio talento.
             perfil = perfil_de(tid)
             if perfil["novo"] and not perfil["codigo"]:
                 return self._send_json({"erro": "Talento não encontrado"}, 404)
+            completo = perfil_completo(tid)
+            perfil.update({"email": completo["email"], "telefone": completo["telefone"],
+                           "cep": completo["cep"], "logradouro": completo["logradouro"],
+                           "numero": completo["numero"], "complemento": completo["complemento"],
+                           "bairro": completo["bairro"], "estado": completo["estado"],
+                           "dataNascimento": completo["dataNascimento"], "genero": completo["genero"],
+                           "disponibilidade": completo["disponibilidade"],
+                           "areaProfissional": completo["areaProfissional"],
+                           "fotoUrl": completo["fotoUrl"], "curriculo": completo["curriculo"],
+                           "statusModeracao": completo["statusModeracao"]})
             return self._send_json(perfil)
+
+        if parsed.path == "/api/lgpd/perfil":
+            quem = self._exigir([auth_mock.PAPEL_TALENTO])
+            if not quem:
+                return
+            return self._send_json(perfil_completo(quem["talentoId"]))
+
+        if parsed.path == "/api/moderacao/perfis":
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            fila = [perfil_completo(t["id"]) for t in TALENTOS]
+            fila += [perfil_completo(tid) for tid in PERFIS if tid not in {t["id"] for t in TALENTOS}]
+            return self._send_json([x for x in fila if x["statusModeracao"] != "APROVADO"])
+
+        if parsed.path.startswith("/api/moderacao/perfis/"):
+            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                tid = int(parsed.path.rsplit("/", 1)[-1])
+            except ValueError:
+                return self._send_json({"erro": "ID inválido"}, 400)
+            return self._send_json(perfil_completo(tid))
 
         if parsed.path == "/api/lgpd/meus-dados":
             quem = self._exigir()
@@ -528,6 +676,14 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
             if not quem:
                 return
+            # Moderação primeiro: perfil com conteúdo ofensivo ou foto indevida não vai para entrevista.
+            tid = int(body.get("talentoId") or 0)
+            if not tid:
+                achado = next((x for x in TALENTOS if x["codigo"] == body.get("talentoCodigo")), None)
+                tid = (achado or {}).get("id") or 0
+            alvo = PERFIS.get(tid, {})
+            if alvo.get("statusModeracao") == "BLOQUEADO":
+                return self._send_json({"erro": "Este perfil está bloqueado pela moderação e não pode seguir para entrevista."}, 409)
             vaga = next((v for v in VAGAS if str(v.get("id")) == str(body.get("vagaId"))), None)
             if vaga is not None and not auth_mock.pode_ver_vaga(quem, vaga):
                 return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
@@ -596,7 +752,11 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/recrutamento/solicitar-entrevista":
             talento = next((x for x in TALENTOS if x["codigo"] == body.get("talentoCodigo")), None)
             if not talento:
-                return self._send_json({"erro": "Talento não encontrado"}, 404)
+                # Talento cadastrado pelo site: identidade vem do cadastro, nunca do seed.
+                info = perfil_completo(int(body.get("talentoId") or 0))
+                if not info.get("codigoAnonimo"):
+                    return self._send_json({"erro": "Talento não encontrado"}, 404)
+                talento = {"codigo": info["codigoAnonimo"], "nome": info["nome"], "municipio": info["municipio"]}
             ENTREVISTAS.append({
                 "vagaId": body.get("vagaId"),
                 "codigo": talento["codigo"],

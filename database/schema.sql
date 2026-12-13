@@ -34,6 +34,29 @@ CREATE TABLE desafios (
     descricao TEXT
 );
 
+
+-- Perfil completo do talento (dado pessoal: endereço, contato, foto) e moderação
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS cep VARCHAR(9);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS logradouro VARCHAR(120);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS numero VARCHAR(20);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS complemento VARCHAR(120);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS bairro VARCHAR(80);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS estado VARCHAR(2);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS telefone VARCHAR(40);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS data_nascimento VARCHAR(10);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS genero VARCHAR(20);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS disponibilidade VARCHAR(60);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS area_profissional VARCHAR(80);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS foto_url VARCHAR(300);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS status_moderacao VARCHAR(20) DEFAULT 'PENDENTE';
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS motivo_moderacao VARCHAR(255);
+
+-- Contato da empresa recrutadora (dado pessoal do responsável)
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS email_contato VARCHAR(150);
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS telefone VARCHAR(40);
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS cnpj VARCHAR(20);
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS site VARCHAR(150);
+
 -- Currículo do talento (dado pessoal, editável pelo titular)
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS titulo_profissional VARCHAR(150);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS resumo VARCHAR(2000);

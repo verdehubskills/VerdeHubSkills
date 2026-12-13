@@ -45,6 +45,34 @@ public class Talento {
     public void setExperiencias(String experiencias) { this.experiencias = experiencias; }
     public String getFormacao() { return formacao; }
     public void setFormacao(String formacao) { this.formacao = formacao; }
+    public String getCep() { return cep; }
+    public void setCep(String cep) { this.cep = cep; }
+    public String getLogradouro() { return logradouro; }
+    public void setLogradouro(String logradouro) { this.logradouro = logradouro; }
+    public String getNumero() { return numero; }
+    public void setNumero(String numero) { this.numero = numero; }
+    public String getComplemento() { return complemento; }
+    public void setComplemento(String complemento) { this.complemento = complemento; }
+    public String getBairro() { return bairro; }
+    public void setBairro(String bairro) { this.bairro = bairro; }
+    public String getEstado() { return estado; }
+    public void setEstado(String estado) { this.estado = estado; }
+    public String getTelefone() { return telefone; }
+    public void setTelefone(String telefone) { this.telefone = telefone; }
+    public String getDataNascimento() { return dataNascimento; }
+    public void setDataNascimento(String dataNascimento) { this.dataNascimento = dataNascimento; }
+    public String getGenero() { return genero; }
+    public void setGenero(String genero) { this.genero = genero; }
+    public String getDisponibilidade() { return disponibilidade; }
+    public void setDisponibilidade(String disponibilidade) { this.disponibilidade = disponibilidade; }
+    public String getAreaProfissional() { return areaProfissional; }
+    public void setAreaProfissional(String areaProfissional) { this.areaProfissional = areaProfissional; }
+    public String getFotoUrl() { return fotoUrl; }
+    public void setFotoUrl(String fotoUrl) { this.fotoUrl = fotoUrl; }
+    public String getStatusModeracao() { return statusModeracao; }
+    public void setStatusModeracao(String statusModeracao) { this.statusModeracao = statusModeracao; }
+    public String getMotivoModeracao() { return motivoModeracao; }
+    public void setMotivoModeracao(String motivoModeracao) { this.motivoModeracao = motivoModeracao; }
     public String getMunicipio() { return municipio; }
     public void setMunicipio(String municipio) { this.municipio = municipio; }
     public Integer getNivelXp() { return nivelXp; }

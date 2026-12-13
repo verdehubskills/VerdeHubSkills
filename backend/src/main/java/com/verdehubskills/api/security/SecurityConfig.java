@@ -58,7 +58,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
                 // administração: só ADMIN
-                .requestMatchers("/api/admin/**", "/api/validacao/**").hasRole("ADMIN")
+                .requestMatchers("/api/admin/**", "/api/validacao/**", "/api/moderacao/**").hasRole("ADMIN")
                 // triagem e recrutamento: só RECRUTADOR (regra de dono da vaga no serviço)
                 .requestMatchers("/api/ranking", "/api/recrutamento/**", "/api/vagas/*/candidatos").hasRole("RECRUTADOR")
                 // resto da API: qualquer usuário autenticado

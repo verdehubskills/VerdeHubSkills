@@ -60,12 +60,12 @@
         <div class="profile-switcher hidden" id="user-session-badge" title="Sessão autenticada">
           <div class="avatar-circle" id="header-avatar">T</div>
           <div class="profile-meta">
-            <strong id="header-nome">TALENTO-#087</strong>
+            <strong id="header-nome" title="">TALENTO-#087</strong>
             <span id="header-sub">Perfil Talento</span>
           </div>
           <span class="online-pulse" title="Sessão ativa"></span>
-          <button class="btn-outline-sm" onclick="abrirMeusDados()" title="Seus dados, consentimentos e exclusão (LGPD)" style="margin-left:4px;padding:4px 10px;font-size:12px">Meus dados</button>
-          <button class="btn-outline-sm" onclick="fazerLogout()" style="margin-left:4px;padding:4px 10px;font-size:12px">Sair</button>
+          <button class="btn-outline-sm btn-header" onclick="abrirMeusDados()" title="Seus dados, consentimentos e exclusão (LGPD)">Meus dados</button>
+          <button class="btn-outline-sm btn-header" onclick="fazerLogout()">Sair</button>
         </div>
       </div>
     </div>
@@ -294,9 +294,10 @@
         <div>
           <h1>Painel do Talento</h1>
           <p class="muted" id="talento-saudacao">Olá, TALENTO-#087. Seu potencial conecta você a oportunidades reais.</p>
+          <button class="btn-primary-sm" style="margin-top:10px" onclick="abrirCurriculo()">Editar meu perfil e currículo</button>
         </div>
         <div class="header-controls">
-          <select id="seletor-talento-demo" class="select-compact" onchange="trocarTalentoDemo(this.value)" title="Alternar talento"></select>
+          <select id="seletor-talento-demo" class="select-compact hidden" onchange="trocarTalentoDemo(this.value)" title="Alternar talento"></select>
           <select id="seletor-estado-talento" class="select-compact" onchange="mudarEstadoTalento(this.value)" title="Mudar estado do talento">
             <option value="TODOS">Estado: Todos (3 por UF)</option>
             <option value="RS">Estado: RS</option>
@@ -790,18 +791,48 @@
   </main>
 
 
-  <!-- Currículo do talento logado (fica salvo neste navegador) -->
+  <!-- Meu perfil: dados pessoais, endereço, contato e currículo (o titular edita tudo) -->
   <div id="curriculo-modal" class="modal hidden" onclick="if (event.target === this) fecharModalCurriculo()">
-    <div class="modal-box" style="max-width:520px">
+    <div class="modal-box" style="max-width:660px;max-height:88vh;overflow-y:auto">
       <div class="card-top-row" style="margin-bottom:8px">
-        <span class="pill-green-soft">MEU CURRÍCULO</span>
+        <span class="pill-green-soft">MEU PERFIL</span>
         <button class="btn-outline-sm" onclick="fecharModalCurriculo()" style="padding:4px 10px">✕</button>
       </div>
-      <h2 style="margin:6px 0 4px">Seu currículo</h2>
-      <p class="muted-sm" style="margin-bottom:16px">
-        O recrutador só vê seu nome depois de solicitar entrevista; o currículo é seu, para organizar a própria trajetória.
+      <h2 style="margin:6px 0 4px">Meus dados de candidato</h2>
+      <p class="muted-sm" style="margin-bottom:14px">
+        O recrutador continua vendo só o código anônimo, as competências e as trilhas. Nome, e-mail,
+        endereço, telefone e foto ficam guardados para a entrevista — e você pode corrigir tudo aqui.
       </p>
       <form onsubmit="salvarCurriculo(event)">
+        <div class="form-grid-2">
+          <div><label for="cur-nome">Nome completo</label><input id="cur-nome" type="text" autocomplete="name" /></div>
+          <div><label for="cur-email">E-mail de contato</label><input id="cur-email" type="email" autocomplete="email" /></div>
+          <div><label for="cur-nascimento">Data de nascimento</label><input id="cur-nascimento" type="date" /></div>
+          <div><label for="cur-genero">Gênero (opcional)</label>
+            <select id="cur-genero">
+              <option value="">Prefiro não informar</option>
+              <option>Feminino</option><option>Masculino</option><option>Não binário</option><option>Outro</option>
+            </select>
+          </div>
+          <div><label for="cur-telefone">Telefone / WhatsApp</label><input id="cur-telefone" type="tel" placeholder="(51) 99999-0000" /></div>
+          <div><label for="cur-cep">CEP</label><input id="cur-cep" type="text" inputmode="numeric" maxlength="9" placeholder="00000-000" onblur="buscarCep(this.value)" /></div>
+          <div style="grid-column:span 2"><label for="cur-logradouro">Logradouro</label><input id="cur-logradouro" type="text" placeholder="Rua, avenida…" /></div>
+          <div><label for="cur-numero">Número</label><input id="cur-numero" type="text" /></div>
+          <div><label for="cur-complemento">Complemento</label><input id="cur-complemento" type="text" placeholder="Apto, bloco" /></div>
+          <div><label for="cur-bairro">Bairro</label><input id="cur-bairro" type="text" /></div>
+          <div><label for="cur-cidade">Cidade</label><input id="cur-cidade" type="text" /></div>
+          <div><label for="cur-estado">UF</label><input id="cur-estado" type="text" maxlength="2" placeholder="RS" /></div>
+          <div><label for="cur-disponibilidade">Disponibilidade</label>
+            <select id="cur-disponibilidade">
+              <option value="">Selecione</option>
+              <option>Imediata</option><option>Em até 30 dias</option><option>Em até 60 dias</option><option>Só estágio</option>
+            </select>
+          </div>
+          <div><label for="cur-area">Área de interesse</label><input id="cur-area" type="text" placeholder="Eficiência energética, dados…" /></div>
+          <div style="grid-column:span 2"><label for="cur-foto">Foto (link da imagem)</label><input id="cur-foto" type="url" placeholder="https://…" /></div>
+        </div>
+
+        <h3 style="margin:20px 0 8px;font-size:16px">Currículo</h3>
         <label for="cur-titulo">Título profissional</label>
         <input id="cur-titulo" type="text" placeholder="Ex.: Técnico em eficiência energética" />
 
@@ -814,11 +845,16 @@
         <label for="cur-formacao" style="margin-top:10px">Formação (uma por linha)</label>
         <textarea id="cur-formacao" rows="2" placeholder="Curso · instituição · ano"></textarea>
 
-        <button type="submit" class="btn-primary-full" style="margin-top:14px">Salvar currículo</button>
+        <p class="muted-sm" style="margin-top:10px">
+          Seu perfil passa por conferência do administrador (conteúdo ofensivo e foto inadequada).
+          Se for bloqueado, você vê o motivo aqui.
+        </p>
+        <p id="cur-status-moderacao" class="muted-sm"></p>
+
+        <button type="submit" class="btn-primary-full" style="margin-top:14px">Salvar meu perfil</button>
       </form>
     </div>
   </div>
-
 
   <!-- LGPD: meus dados, consentimentos e exclusão da conta -->
   <div id="lgpd-modal" class="modal hidden" onclick="if (event.target === this) fecharMeusDados()">

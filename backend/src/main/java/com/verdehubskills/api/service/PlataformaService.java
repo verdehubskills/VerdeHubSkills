@@ -152,6 +152,93 @@ public class PlataformaService {
                 xpGanho, talento.getNivelXp(), competenciaGravada);
     }
 
+    /** Perfil completo do próprio talento (dados pessoais + currículo + moderação). */
+    @Transactional(readOnly = true)
+    public PerfilCompletoDTO perfilCompleto(Integer talentoId) {
+        if (talentoId == null) throw new AcessoNegadoException("Só o talento tem perfil de candidato.");
+        Talento t = talentoRepository.findById(talentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Talento nao encontrado."));
+        List<CompetenciaDTO> comps = talentoCompetenciaRepository.findByTalentoId(talentoId).stream()
+                .map(tc -> new CompetenciaDTO(tc.getId(), tc.getNomeCompetencia(), tc.getCategoria(), tc.getProficiencia()))
+                .toList();
+        List<Integer> trilhas = talentoTrilhaRepository.findByTalentoId(talentoId).stream()
+                .map(TalentoTrilha::getTrilhaId).toList();
+        List<SubmissaoDesafio> entregas = submissaoDesafioRepository.findByTalentoId(talentoId);
+        int aprovadas = (int) entregas.stream().filter(x -> "APROVADO".equalsIgnoreCase(x.getStatus())).count();
+        CurriculoDTO cur = new CurriculoDTO(t.getTituloProfissional(), t.getResumo(), t.getExperiencias(), t.getFormacao());
+        return new PerfilCompletoDTO(t.getId(), t.getCodigoAnonimo(), t.getNomeCompleto(), t.getEmail(),
+                t.getCep(), t.getLogradouro(), t.getNumero(), t.getComplemento(), t.getBairro(),
+                t.getMunicipio(), t.getEstado(), t.getTelefone(), t.getDataNascimento(), t.getGenero(),
+                t.getDisponibilidade(), t.getAreaProfissional(), t.getFotoUrl(),
+                t.getNivelXp() == null ? 0 : t.getNivelXp(), percentualCurriculo(cur), cur, comps, trilhas,
+                entregas.size(), aprovadas, t.getStatusModeracao(), t.getMotivoModeracao());
+    }
+
+    private static int percentualCurriculo(CurriculoDTO c) {
+        String[] campos = {c.tituloProfissional(), c.resumo(), c.experiencias(), c.formacao()};
+        int preenchidos = 0;
+        for (String campo : campos) if (campo != null && !campo.isBlank()) preenchidos++;
+        return Math.round(preenchidos * 100f / campos.length);
+    }
+
+    /** Atualiza o perfil do próprio talento. Cada campo é opcional; o que vier é gravado. */
+    @Transactional
+    public PerfilCompletoDTO salvarPerfilCompleto(Integer talentoId, MeuPerfilRequestDTO body) {
+        if (talentoId == null) throw new AcessoNegadoException("Só o talento tem perfil de candidato.");
+        Talento t = talentoRepository.findById(talentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Talento nao encontrado."));
+        if (body.nome() != null) t.setNomeCompleto(limitar(body.nome(), 150));
+        if (body.email() != null) t.setEmail(limitar(body.email(), 150));
+        t.setCep(limitar(body.cep(), 9));
+        t.setLogradouro(limitar(body.logradouro(), 120));
+        t.setNumero(limitar(body.numero(), 20));
+        t.setComplemento(limitar(body.complemento(), 120));
+        t.setBairro(limitar(body.bairro(), 80));
+        if (body.municipio() != null) t.setMunicipio(limitar(body.municipio(), 100));
+        t.setEstado(limitar(body.estado(), 2));
+        t.setTelefone(limitar(body.telefone(), 40));
+        t.setDataNascimento(limitar(body.dataNascimento(), 10));
+        t.setGenero(limitar(body.genero(), 20));
+        t.setDisponibilidade(limitar(body.disponibilidade(), 60));
+        t.setAreaProfissional(limitar(body.areaProfissional(), 80));
+        t.setFotoUrl(limitar(body.fotoUrl(), 300));
+        if (body.tituloProfissional() != null) t.setTituloProfissional(limitar(body.tituloProfissional(), 150));
+        if (body.resumo() != null) t.setResumo(limitar(body.resumo(), 2000));
+        if (body.experiencias() != null) t.setExperiencias(limitar(body.experiencias(), 2000));
+        if (body.formacao() != null) t.setFormacao(limitar(body.formacao(), 2000));
+        // Perfil editado volta para a fila de conferência do admin.
+        if (!"BLOQUEADO".equalsIgnoreCase(t.getStatusModeracao())) t.setStatusModeracao("PENDENTE");
+        talentoRepository.save(t);
+        return perfilCompleto(talentoId);
+    }
+
+    /** Moderação: o admin confere conteúdo ofensivo e foto indevida antes de liberar o perfil. */
+    @Transactional
+    public PerfilCompletoDTO moderar(Integer talentoId, String status, String motivo) {
+        Talento t = talentoRepository.findById(talentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Talento nao encontrado."));
+        String novo = status == null ? "PENDENTE" : status.trim().toUpperCase();
+        if (!List.of("PENDENTE", "APROVADO", "BLOQUEADO").contains(novo)) {
+            throw new IllegalArgumentException("Status de moderação inválido: use PENDENTE, APROVADO ou BLOQUEADO.");
+        }
+        t.setStatusModeracao(novo);
+        t.setMotivoModeracao(limitar(motivo, 255));
+        talentoRepository.save(t);
+        consentimentoService.auditar(null, "MODERACAO_PERFIL", "talento " + talentoId + " -> " + novo);
+        return perfilCompleto(talentoId);
+    }
+
+    /** Fila de moderação para o admin: perfis com conteúdo a conferir. */
+    @Transactional(readOnly = true)
+    public List<PerfilCompletoDTO> filaModeracao() {
+        List<PerfilCompletoDTO> fila = new ArrayList<>();
+        for (Talento t : talentoRepository.findAll()) {
+            String st = t.getStatusModeracao() == null ? "PENDENTE" : t.getStatusModeracao();
+            if (!"APROVADO".equalsIgnoreCase(st)) fila.add(perfilCompleto(t.getId()));
+        }
+        return fila;
+    }
+
     /** Currículo do próprio talento (LGPD: correção pelo titular). */
     @Transactional
     public CurriculoDTO salvarCurriculo(Integer talentoId, CurriculoDTO body) {
