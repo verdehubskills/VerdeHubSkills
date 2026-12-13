@@ -1537,6 +1537,9 @@ function renderVagasTalento() {
               <span>${temDados ? "ADERÊNCIA À VAGA" : "SEM COMPETÊNCIA VALIDADA"}</span>
             </div>
             <button class="btn-primary-sm" onclick="verVagaModal(${v.id})">Ver Detalhes</button>
+            ${(MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id)
+              ? '<span class="pill-green-soft" style="margin-top:6px;display:inline-block">candidatura enviada</span>'
+              : `<button class="btn-outline-sm" style="margin-top:6px" onclick="enviarCandidatura(${v.id})">Candidatar-se</button>`}
           </div>
         </div>
       `;

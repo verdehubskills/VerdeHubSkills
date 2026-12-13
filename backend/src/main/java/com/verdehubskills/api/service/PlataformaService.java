@@ -25,6 +25,7 @@ public class PlataformaService {
     private final SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository;
     private final TalentoTrilhaRepository talentoTrilhaRepository;
     private final com.verdehubskills.api.repository.TrilhaRepository trilhaRepository;
+    private final com.verdehubskills.api.repository.CandidaturaRepository candidaturaRepository;
     private final ConsentimentoService consentimentoService;
     private final UsuarioRepository usuarioRepository;
 
@@ -42,6 +43,7 @@ public class PlataformaService {
             SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository,
             TalentoTrilhaRepository talentoTrilhaRepository,
             com.verdehubskills.api.repository.TrilhaRepository trilhaRepository,
+            com.verdehubskills.api.repository.CandidaturaRepository candidaturaRepository,
             ConsentimentoService consentimentoService,
             UsuarioRepository usuarioRepository
     ) {
@@ -55,6 +57,7 @@ public class PlataformaService {
         this.solicitacaoEntrevistaRepository = solicitacaoEntrevistaRepository;
         this.talentoTrilhaRepository = talentoTrilhaRepository;
         this.trilhaRepository = trilhaRepository;
+        this.candidaturaRepository = candidaturaRepository;
         this.consentimentoService = consentimentoService;
         this.usuarioRepository = usuarioRepository;
     }
@@ -356,14 +359,18 @@ public class PlataformaService {
         for (Talento talento : talentos) {
             List<TalentoCompetencia> comps = talentoCompetenciaRepository.findByTalentoId(talento.getId());
             double match = comps.stream().mapToInt(TalentoCompetencia::getProficiencia).average().orElse(0.0);
+            boolean candidatou = candidaturaRepository.existsByTalentoIdAndVagaId(talento.getId(), vagaId);
             ranking.add(new RankingItemDTO(0, talento.getCodigoAnonimo(), talento.getMunicipio(),
-                    talento.getNivelXp(), Math.round(match * 10.0) / 10.0));
+                    talento.getNivelXp(), Math.round(match * 10.0) / 10.0, talento.getId(), candidatou));
         }
-        ranking.sort(Comparator.comparingDouble(RankingItemDTO::match).reversed());
+        // Quem se candidatou à vaga vem primeiro: é a triagem real.
+        ranking.sort(Comparator.comparing(RankingItemDTO::candidatou).reversed()
+                .thenComparing(Comparator.comparingDouble(RankingItemDTO::match).reversed()));
         List<RankingItemDTO> finalRanking = new ArrayList<>();
         for (int i = 0; i < ranking.size(); i++) {
             RankingItemDTO item = ranking.get(i);
-            finalRanking.add(new RankingItemDTO(i + 1, item.codigo(), item.municipio(), item.xp(), item.match()));
+            finalRanking.add(new RankingItemDTO(i + 1, item.codigo(), item.municipio(), item.xp(),
+                    item.match(), item.talentoId(), item.candidatou()));
         }
         return finalRanking;
     }

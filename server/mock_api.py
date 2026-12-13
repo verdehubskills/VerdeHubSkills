@@ -737,7 +737,9 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                         "competencias": p["competencias"], "trilhasIds": p["trilhasIds"],
                         "ficticio": False,
                     })
-            ordenados = sorted(candidatos, key=calcular_match, reverse=True)
+            # Quem se candidatou de verdade vem primeiro: é a triagem da vaga.
+            candidatos_de_verdade = {c["talento_id"] for c in CANDIDATURAS if c["vaga_id"] == vaga["id"]}
+            ordenados = sorted(candidatos, key=lambda t: (t["id"] in candidatos_de_verdade, calcular_match(t)), reverse=True)
             # RN-07: nunca devolver nome, foto, genero ou cep no ranking
             return self._send_json([
                 {
@@ -746,7 +748,8 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                     "codigo": t["codigo"],
                     "municipio": t["municipio"],
                     "xp": t["xp"],
-                    "match": calcular_match(t)
+                    "match": calcular_match(t),
+                    "candidatou": t["id"] in candidatos_de_verdade
                 }
                 for idx, t in enumerate(ordenados)
             ])

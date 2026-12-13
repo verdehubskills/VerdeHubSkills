@@ -5,6 +5,8 @@ public record RankingItemDTO(
         String codigo,
         String municipio,
         Integer xp,
-        double match
+        double match,
+        Integer talentoId,
+        boolean candidatou
 ) {
 }
