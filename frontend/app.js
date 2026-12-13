@@ -682,6 +682,8 @@ function abrirSessaoComResposta(dados) {
   } else if (sessaoAtual.role === "admin") {
     navegar("admin");
     carregarRankingDaApi().then(() => renderRanking());
+    carregarCandidaturasRecebidas();
+    carregarCandidaturasRecebidasAdmin();
     mostrarToast("Login como Administrador · você cria e gerencia os acessos de recrutador.");
   } else {
     // O painel do talento é SEMPRE o perfil da conta logada: nunca o de outro talento.
@@ -720,23 +722,27 @@ function alternarMenuMobile() {
 function aplicarFotoNoAvatar() {
   const avatar = document.getElementById("header-avatar");
   if (!avatar) return;
-  // Admin e recrutador NUNCA herdam a foto de um talento: o avatar é só a inicial do papel.
+  // Admin e recrutador NUNCA têm foto de perfil: só a inicial do papel, sem imagem de fundo.
   if (!sessaoAtual || sessaoAtual.role !== "talento") {
-    avatar.style.backgroundImage = "";
+    avatar.style.backgroundImage = "none";
+    avatar.style.background = "";
     avatar.style.backgroundSize = "";
     avatar.style.backgroundPosition = "";
+    avatar.classList.remove("com-foto");
     avatar.textContent = sessaoAtual && sessaoAtual.role === "admin" ? "A" : sessaoAtual && sessaoAtual.role === "recrutador" ? "R" : "";
     return;
   }
   const foto = (PERFIL_PROPRIO && PERFIL_PROPRIO.fotoUrl) || (sessaoAtual && sessaoAtual.fotoUrl) || "";
   if (foto) {
     avatar.textContent = "";
+    avatar.classList.add("com-foto");
     avatar.style.backgroundImage = `url("${foto}")`;
     avatar.style.backgroundSize = "cover";
     avatar.style.backgroundPosition = "center";
   } else {
-    avatar.style.backgroundImage = "";
-    avatar.textContent = (sessaoAtual && sessaoAtual.role === "recrutador") ? "R" : (sessaoAtual && sessaoAtual.role === "admin") ? "A" : "T";
+    avatar.style.backgroundImage = "none";
+    avatar.classList.remove("com-foto");
+    avatar.textContent = "T";
   }
 }
 
@@ -829,6 +835,7 @@ function carregarSessaoSalva() {
     navegar("admin");
     carregarRankingDaApi().then(() => renderRanking());
     carregarCandidaturasRecebidas();
+    carregarCandidaturasRecebidasAdmin();
   }
   aplicarEstadoSessaoNaUI();
 }
@@ -884,10 +891,10 @@ function aplicarEstadoSessaoNaUI() {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
-    if (avatar) avatar.textContent = "R";
+    if (avatar) aplicarFotoNoAvatar();
     const empresa = (sessaoAtual && sessaoAtual.nomeExibicao) || "Recrutador";
     if (nome) {
-      nome.textContent = empresa.length > 18 ? empresa.slice(0, 17).trim() + "…" : empresa;
+      nome.textContent = empresa;
       nome.title = empresa;
     }
     if (sub) sub.textContent = "Recrutador";
@@ -895,7 +902,7 @@ function aplicarEstadoSessaoNaUI() {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
-    if (avatar) avatar.textContent = "A";
+    if (avatar) aplicarFotoNoAvatar();
     if (nome) nome.textContent = "Admin";
     if (sub) sub.textContent = "Administrador";
   }
@@ -3187,6 +3194,44 @@ function solicitarEntrevistaCandidatura(codigo, vagaId) {
 let CANDIDATURAS_RECEBIDAS = [];
 let FILA_ENTREGAS = [];
 
+/** Mesmas candidaturas, na Visão geral do ADMIN (ele precisa ver a triagem sem trocar de aba). */
+async function carregarCandidaturasRecebidasAdmin() {
+  const alvo = document.getElementById("candidaturas-recebidas-admin");
+  if (!alvo || !sessaoAtual || sessaoAtual.role !== "admin" || !apiOnline) return;
+  try {
+    const resp = await apiFetch("/api/vagas");
+    if (!resp.ok) return;
+    const vagas = await resp.json();
+    const blocos = [];
+    for (const v of Array.isArray(vagas) ? vagas : []) {
+      const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
+      if (!r.ok) continue;
+      const lista = await r.json();
+      if (Array.isArray(lista) && lista.length) blocos.push({ vaga: v, lista });
+    }
+    if (!blocos.length) {
+      alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda. Quando um talento se candidatar, ela aparece aqui.</p>';
+      return;
+    }
+    alvo.innerHTML = blocos.map(({ vaga, lista }) => `
+      <div class="drawer-box" style="padding:12px;margin-bottom:10px">
+        <div class="card-top-row">
+          <div>
+            <strong>${escaparHtml(vaga.titulo)}</strong>
+            <p class="muted-sm" style="margin:2px 0 0">${escaparHtml(vaga.empresa || "")} · ${escaparHtml(vaga.municipio || "")} · ${lista.length} candidatura${lista.length === 1 ? "" : "s"}</p>
+          </div>
+          <button class="btn-outline-sm" onclick="verCandidatosDaVaga(${vaga.id})">Ver na triagem →</button>
+        </div>
+        ${lista.map((c) => `
+          <div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(148,163,184,.18)">
+            <strong style="font-family:'JetBrains Mono',monospace">${escaparHtml(c.codigo)}</strong>
+            <span class="muted-sm">${escaparHtml(c.municipio || "")} · ${c.xp || 0} XP</span>
+            <span class="pill-outline" style="margin-left:auto">${c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status)}</span>
+          </div>`).join("")}
+      </div>`).join("");
+  } catch (_) {}
+}
+
 /** Candidaturas reais às vagas do recrutador logado, agrupadas por vaga. */
 async function carregarCandidaturasRecebidas() {
   const alvo = document.getElementById("candidaturas-recebidas");
@@ -3199,17 +3244,28 @@ async function carregarCandidaturasRecebidas() {
     const resp = await apiFetch("/api/vagas");
     if (!resp.ok) throw new Error("vagas");
     const vagas = await resp.json();
-    // Admin vê todas; recrutador vê as suas (vaga sem dono definido conta como sua).
-    const minhas = (Array.isArray(vagas) ? vagas : []).filter(
-      (v) => sessaoAtual.role === "admin" || !sessaoAtual.recrutadorId || v.recrutadorId == null
-        || String(v.recrutadorId) === String(sessaoAtual.recrutadorId)
-    );
+    // O servidor já decide quais vagas o recrutador pode ver (403 nas outras):
+    // aqui ficamos com todas as que ele entregou e cada uma responde por si.
+    const minhas = Array.isArray(vagas) ? vagas : [];
     const blocos = [];
     for (const v of minhas) {
+      let lista = [];
       const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
-      if (!r.ok) continue;
-      const lista = await r.json();
-      if (!Array.isArray(lista) || !lista.length) continue;
+      if (r.ok) {
+        const dados = await r.json().catch(() => []);
+        if (Array.isArray(dados)) lista = dados;
+      }
+      if (!lista.length) {
+        // Plano B: o ranking da vaga também sabe quem se candidatou (candidatou: true).
+        const rr = await apiFetch("/api/ranking?vaga=" + v.id);
+        if (rr.ok) {
+          const rank = await rr.json().catch(() => []);
+          lista = (Array.isArray(rank) ? rank : []).filter((x) => x.candidatou)
+            .map((x) => ({ talentoId: x.talentoId, codigo: x.codigo, municipio: x.municipio,
+                           xp: x.xp, status: "EM_ANALISE", data: "" }));
+        }
+      }
+      if (!lista.length) continue;
       blocos.push({ vaga: v, lista });
     }
     CANDIDATURAS_RECEBIDAS = blocos;
@@ -3335,37 +3391,7 @@ function renderEntregasRecrutador() {
     carregarCandidaturasRecebidasNaVisao();
   }
   if (!el) return;
-  el.innerHTML =
-    blocoCandidaturasHTML() +
-    submissoesHistorico
-      .map((s, i) => {
-        const trilha = DATA.trilhas.find((x) => x.id === s.trilhaId);
-        return `<article class="desafio-card" style="margin-bottom:12px">
-          <div class="card-top-row"><strong>${s.codigo || "TALENTO-#087"} · Desafio ${s.desafioId} — ${s.titulo}</strong>
-          <span class="badge-xp">${s.status}${s.scoreIA ? " · IA " + s.scoreIA + "/100" : ""}</span></div>
-          <p class="muted-sm">Trilha: ${trilha ? trilha.titulo : "—"}${trilha?.youtube ? ` · <a href="${trilha.youtube}" target="_blank" rel="noopener">Vídeo de apoio no YouTube</a>` : ""}</p>
-          <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:700">Ver entrega completa do talento</summary>
-          <pre style="white-space:pre-wrap;word-break:break-word;background:var(--surface-2);padding:12px;border-radius:8px;font-size:13px;max-height:420px;overflow:auto">${(s.resumo || "—").replace(/</g, "<")}</pre></details>
-          <p class="muted-sm">Link entregue pelo talento: <a href="${s.url}" target="_blank" rel="noopener">${s.url}</a></p>
-          ${s.feedbackIA ? `<p class="muted-sm">🤖 Pré-validação por IA (${s.fonteIA || "critérios"}): ${s.feedbackIA}</p>` : ""}
-          ${s.status !== "Aprovado" ? `<button class="btn-primary-sm" onclick="aprovarEntrega(${i})">Aprovar e liberar +${s.xp} XP</button> <button class="btn-outline-sm" onclick="rejeitarEntrega(${i})">Pedir correção</button>` : `<span class="pill-green-soft">Aprovado · +${s.xp} XP liberado</span>`}
-        </article>`;
-      })
-      .join("");
-}
-
-function rejeitarEntrega(i) {
-  if (submissoesHistorico[i]) submissoesHistorico[i].status = "Correção solicitada";
-  salvarEstado();
-  renderEntregasRecrutador();
-  mostrarToast("Correção solicitada ao talento. XP não liberado.");
-}
-
-function aprovarEntrega(i) {
-  if (submissoesHistorico[i]) submissoesHistorico[i].status = "Aprovado";
-  salvarEstado();
-  renderEntregasRecrutador();
-  mostrarToast("Entrega aprovada pelo recrutador/mentor. XP liberado para o talento.");
+  el.innerHTML = "";
 }
 
 function trocarAbaRecrutador(tab) {
