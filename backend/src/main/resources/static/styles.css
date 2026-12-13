@@ -94,8 +94,8 @@ a:hover {
   top: 12px;
   z-index: 40;
   margin: 12px auto 0;
-  max-width: 1220px;
-  padding: 0 16px;
+  max-width: 1320px;
+  padding: 0 40px;
 }
 
 .topbar-inner {
@@ -111,7 +111,7 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 22px;
 }
 
 .logo {
@@ -156,16 +156,16 @@ html[data-theme="light"] .logo span {
   align-items: center;
   flex-wrap: nowrap;
   min-width: 0;
-  gap: 2px;
-  flex-shrink: 1;
+  gap: 4px;
+  flex: 1 1 auto;
+  justify-content: flex-start;
 }
 
 .mainnav button {
   white-space: nowrap;
-  flex-shrink: 1;
+  flex: 0 0 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-muted);
@@ -259,8 +259,9 @@ html[data-theme="light"] .mainnav button.ativo {
   min-width: 0;
   flex-shrink: 1;
   max-width: 140px;
-  flex: 0 1 auto;
-  overflow: hidden;
+  flex: 0 0 auto;
+  max-width: none;
+  overflow: visible;
   line-height: 1.15;
 }
 
@@ -1940,3 +1941,20 @@ img { max-width: 100%; height: auto; }
 }
 .btn-olho:hover { background: rgba(148, 163, 184, 0.14); color: var(--text, #e2e8f0); }
 .btn-olho[aria-pressed="true"] { color: #34d399; }
+
+/* Barra de cima: abaixo de 1280px o header fica em duas faixas (logo+ações / menu),
+   assim nenhum nome de menu ou de usuário é cortado no meio. */
+@media (max-width: 1280px) and (min-width: 901px) {
+  .topbar { padding: 0 20px; }
+  .topbar-inner {
+    height: auto;
+    min-height: 64px;
+    padding: 8px 18px;
+    flex-wrap: wrap;
+    border-radius: 24px;
+    row-gap: 6px;
+  }
+  .mainnav { order: 3; flex: 1 0 100%; justify-content: center; }
+  .mainnav button { padding: 6px 10px; font-size: 12.5px; }
+  .profile-meta { max-width: 180px; }
+}
