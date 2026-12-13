@@ -1556,7 +1556,7 @@ function renderVagasTalento() {
             </div>
             <button class="btn-primary-sm" onclick="verVagaModal(${v.id})">Ver Detalhes</button>
             ${(MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id)
-              ? '<span class="pill-green-soft" style="margin-top:6px;display:inline-block">candidatura enviada</span>'
+              ? '<span class="pill-green-soft" style="margin-top:6px;display:inline-block">✓ candidatura enviada</span>'
               : `<button class="btn-outline-sm" style="margin-top:6px" onclick="enviarCandidatura(${v.id})">Candidatar-se</button>`}
           </div>
         </div>
@@ -1806,11 +1806,15 @@ function renderVagas() {
             tags: ["Competências Validadas", "ESG"]
           };
           const pct = aderenciaVaga(obterTalentoAtivo(), v);
+          // Vaga em que o talento já se candidatou fica cinza e sem o botão de candidatar.
+          const jaCandidatou = (MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id);
           return `
-            <div class="surface-card">
+            <div class="surface-card${jaCandidatou ? " vaga-candidatada" : ""}">
               <div class="card-top-row">
                 <span class="muted-sm"><strong>${v.empresa}</strong></span>
-                <span class="pill-green-soft">${idx === 0 ? "★ Mais combina · " : ""}${fmtPct(pct)}% de aderência</span>
+                ${jaCandidatou
+                  ? '<span class="pill-outline">✓ já me candidatei</span>'
+                  : `<span class="pill-green-soft">${idx === 0 ? "★ Mais combina · " : ""}${fmtPct(pct)}% de aderência</span>`}
               </div>
               <h3 style="margin:10px 0 4px;font-size:18px">${v.titulo}</h3>
               <p class="muted-sm" style="margin:0 0 10px">${v.municipio}, ${v.estado || "RS"} · ${v.modalidade} · ${v.status}</p>
@@ -1820,7 +1824,9 @@ function renderVagas() {
               </div>
               <div class="card-bottom-line">
                 <button class="btn-outline-sm" onclick="verVagaModal(${v.id})">Ver requisitos</button>
-                <button class="btn-primary-sm" onclick="candidatarVaga(${v.id})">Candidatar-me →</button>
+                ${jaCandidatou
+                  ? '<button class="btn-outline-sm" disabled style="opacity:.5;cursor:default">Candidatura em análise</button>'
+                  : `<button class="btn-primary-sm" onclick="candidatarVaga(${v.id})">Candidatar-me →</button>`}
               </div>
             </div>
           `;
@@ -1894,8 +1900,7 @@ function candidatarVaga(vagaId) {
     (e) => e.codigo === ativo.codigo && (e.vagaId === vagaId || String(e.vaga || "").startsWith(`Vaga ${vagaId} `))
   );
   if (jaCandidatado) {
-    mostrarToast(`Você (${ativo.codigo}) já possui candidatura registrada na Vaga ${vagaId}.`);
-    navegar("candidaturas-sec");
+    mostrarToast(`Você já se candidatou a esta vaga: ela está em Candidaturas.`);
     return;
   }
   entrevistas.unshift({
@@ -2815,7 +2820,9 @@ async function abrirMeusDados() {
   modal.classList.remove("hidden");
   corpo.innerHTML = '<p class="muted-sm">Carregando os seus dados…</p>';
   try {
-    const d = await apiFetch("/api/lgpd/meus-dados");
+    const respDados = await apiFetch("/api/lgpd/meus-dados");
+    if (!respDados || !respDados.ok) throw new Error("api");
+    const d = await respDados.json();
     const consentimentoMarketing = (d.consentimentos || []).find((c) => c.finalidade === "MARKETING");
     const marketingAceito = !!(consentimentoMarketing && consentimentoMarketing.aceito);
     const cons = (d.consentimentos || [])
@@ -2878,12 +2885,12 @@ async function abrirMeusDados() {
         </div>`;
       })()}
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
-      ${cons || '<p class="muted-sm">Nenhum consentimento registrado.</p>'}
+      ${cons || '<div class="drawer-box" style="padding:10px;margin-bottom:8px"><span class="muted-sm">Você aceitou os Termos de Uso e a Política de Privacidade ao criar a conta.</span></div>'}
       ${consentimentoMarketing ? "" : `<div class="drawer-box" style="padding:10px;margin-bottom:8px">
         <div class="card-top-row">
           <div>
-            <strong>Comunicações e novidades por e-mail</strong><br>
-            <span class="muted-sm">Você ainda não escolheu. Pode aceitar ou recusar quando quiser.</span>
+            <strong>Quer receber novidades por e-mail?</strong><br>
+            <span class="muted-sm">Escolha: aceitar ou recusar. A escolha fica registrada e pode ser mudada depois.</span>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn-outline-sm" onclick="decidirMarketing(true)">Aceitar</button>

@@ -1958,3 +1958,37 @@ img { max-width: 100%; height: auto; }
   .mainnav button { padding: 6px 10px; font-size: 12.5px; }
   .profile-meta { max-width: 180px; }
 }
+
+/* Vaga em que o talento já se candidatou: fica apagada, só de leitura */
+.vaga-candidatada {
+  opacity: .58;
+  filter: grayscale(.85);
+  border-style: dashed !important;
+}
+.vaga-candidatada:hover { transform: none !important; }
+
+/* Palco holográfico da tela inicial: cartões sempre dentro do palco, sem cobrir
+   o radar nem o rodapé "Aprenda → Comprove → Conecte" */
+.hero-holo-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-width: 0;
+}
+.hero-holo-stage .holo-radar-frame { transform: none !important; }
+.hero-holo-stage .mini-card-flutuante {
+  position: static !important;
+  max-width: 100% !important;
+  width: auto;
+  margin: 0 !important;
+  animation: none !important;
+}
+.hero-holo-stage .holo-radar-frame { order: 2; }
+.hero-holo-stage .mf-1 { order: 1; }
+.hero-holo-stage .mf-2 {
+  order: 1;
+  align-self: flex-end;
+}
+.hero-holo-stage .mf-3 { order: 3; align-self: flex-start; }
