@@ -1890,3 +1890,22 @@ img { max-width: 100%; height: auto; }
   section.view-section { padding: 0 !important; }
   .card-top-row .btn-outline-sm { width: auto; }
 }
+
+/* Acessibilidade: pular direto para o conteúdo (leitor de tela e teclado) */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  background: #10b981;
+  color: #04231a;
+  padding: 10px 16px;
+  border-radius: 0 0 10px 0;
+  font-weight: 700;
+}
+.skip-link:focus { left: 0; }
+:focus-visible { outline: 2px solid #34d399; outline-offset: 2px; }
+@media print {
+  .topbar, .mainnav, .rodape-legal, #toast-area, .btn-primary-sm, .btn-outline-sm { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
+}

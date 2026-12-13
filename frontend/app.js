@@ -666,6 +666,7 @@ function abrirSessaoComResposta(dados) {
     sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
   } catch (_) {}
   aplicarEstadoSessaoNaUI();
+  carregarMinhasCandidaturas();
   if (sessaoAtual.trocarSenha) {
     abrirModalTrocarSenha();
     return;
@@ -1137,6 +1138,7 @@ function mudarEstadoTalento(novoEstado) {
 let desafioSelecionadoId = 102;
 let vagaRankingId = 10;
 let ESTATISTICAS = { talentos: 0, vagas: 0, trilhas: 0 };
+let MINHAS_CANDIDATURAS = [];
 
 let entrevistas = JSON.parse(localStorage.getItem("vhs-entrevistas") || "[]");
 function salvarEstado() {
@@ -1210,6 +1212,7 @@ async function inicializar() {
   carregarSessaoSalva();
   carregarRankingDaApi();
   carregarEstatisticas();
+  carregarMinhasCandidaturas();
 }
 
 /** Contagens reais da plataforma (talentos, vagas e trilhas) para os KPIs da tela inicial. */
@@ -1829,7 +1832,38 @@ function verVagaModal(vagaId) {
   `);
 }
 
+/** Candidaturas reais no servidor: o talento se candidata e o recrutador vê na triagem. */
+async function carregarMinhasCandidaturas() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento" || !apiOnline) return;
+  try {
+    const resp = await apiFetch("/api/candidaturas");
+    if (!resp.ok) return;
+    const lista = await resp.json();
+    MINHAS_CANDIDATURAS = Array.isArray(lista) ? lista : [];
+    renderCandidaturas();
+  } catch (_) {}
+}
+
+async function enviarCandidatura(vagaId) {
+  try {
+    const resp = await apiFetch("/api/candidaturas", {
+      method: "POST",
+      body: JSON.stringify({ vagaId })
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(d.erro || "Não foi possível registrar a candidatura.");
+    mostrarToast(d.mensagem || "Candidatura enviada.");
+    await carregarMinhasCandidaturas();
+  } catch (e) {
+    mostrarToast(e.message);
+  }
+}
+
 function candidatarVaga(vagaId) {
+  if (sessaoAtual && sessaoAtual.role === "talento" && apiOnline) {
+    enviarCandidatura(vagaId);
+    return;
+  }
   const v = DATA.vagas.find((x) => x.id === vagaId);
   const ativo = obterTalentoAtivo();
   if (!ativo) return;
@@ -1861,7 +1895,16 @@ function renderCandidaturas() {
   if (!el) return;
 
   const ativo = obterTalentoAtivo();
-  const minhasCandidaturas = ativo ? entrevistas.filter((item) => item.codigo === ativo.codigo) : [];
+  // Candidaturas do servidor (as do navegador só servem na demonstração).
+  const minhasCandidaturas = (sessaoAtual && sessaoAtual.role === "talento" && apiOnline && MINHAS_CANDIDATURAS.length)
+    ? MINHAS_CANDIDATURAS.map((c) => ({
+        codigo: ativo ? ativo.codigo : "",
+        vagaId: c.vagaId,
+        vaga: `Vaga ${c.vagaId} · ${c.vaga || ""}`,
+        status: c.status === "EM_ANALISE" ? "Em Triagem às Cegas" : c.status,
+        observacao: "Identidade preservada até a solicitação de entrevista."
+      }))
+    : (ativo ? entrevistas.filter((item) => item.codigo === ativo.codigo) : []);
 
   if (!minhasCandidaturas.length) {
     el.innerHTML = `

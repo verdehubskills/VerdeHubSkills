@@ -127,6 +127,9 @@ def perfil_completo(talento_id):
     }
 
 
+# Candidaturas reais: talento -> vaga (a triagem do recrutador lê daqui).
+CANDIDATURAS = []
+
 # Talentos eliminados de vez: o perfil não pode ser recriado pela visualização do admin.
 DELETADOS = set()
 
@@ -423,6 +426,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 # Eliminação definitiva: sai o perfil, as trilhas, as competências e as entregas.
                 PERFIS.pop(tid, None)
                 DELETADOS.add(tid)
+                CANDIDATURAS[:] = [c for c in CANDIDATURAS if c.get("talento_id") != tid]
                 SUBMISSOES[:] = [x for x in SUBMISSOES if x.get("talento_id") != tid]
                 try:
                     CONTATOS_REAIS.pop(tid, None)
@@ -616,6 +620,12 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             return self._send_json(perfil_completo(quem["talentoId"]))
 
+        if parsed.path == "/api/candidaturas":
+            quem = self._exigir([auth_mock.PAPEL_TALENTO])
+            if not quem:
+                return
+            return self.do_GET_candidaturas(quem)
+
         if parsed.path == "/api/estatisticas":
             reais = [u for u in auth_mock.USUARIOS
                      if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id")
@@ -679,6 +689,30 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             ativas = [v for v in VAGAS if v.get("status", "ativa") == "ativa"]
             return self._send_json(ativas)
 
+        if parsed.path == "/api/candidaturas/vaga":
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                vid = int(urllib.parse.parse_qs(parsed.query).get("vaga", ["0"])[0])
+            except ValueError:
+                return self._send_json({"erro": "Vaga inválida"}, 400)
+            vaga = next((v for v in VAGAS if v["id"] == vid), None)
+            if not vaga:
+                return self._send_json({"erro": "Vaga não encontrada"}, 404)
+            if not auth_mock.pode_ver_vaga(quem, vaga):
+                return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
+            # Triagem às cegas: só código, cidade, XP e status da candidatura.
+            itens = []
+            for c in CANDIDATURAS:
+                if c["vaga_id"] != vid:
+                    continue
+                p = perfil_de(c["talento_id"])
+                itens.append({"candidaturaId": c["id"], "talentoId": c["talento_id"],
+                              "codigo": p["codigo"], "municipio": p["municipio"],
+                              "xp": p["xp"], "status": c["status"], "data": c.get("data", "")})
+            return self._send_json(itens)
+
         if parsed.path == "/api/ranking":
             quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
             if not quem:
@@ -721,6 +755,42 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self._send_json(DATA)
 
         return super().do_GET()
+
+    def do_GET_candidaturas(self, quem):
+        """Candidaturas do próprio talento (vagas em que ele se candidatou)."""
+        tid = (quem or {}).get("talentoId")
+        minhas = [c for c in CANDIDATURAS if c.get("talento_id") == tid]
+        vagas = {v["id"]: v for v in VAGAS}
+        return self._send_json([
+            {"id": c["id"], "vagaId": c["vaga_id"],
+             "vaga": vagas.get(c["vaga_id"], {}).get("titulo", ""),
+             "municipio": vagas.get(c["vaga_id"], {}).get("municipio", ""),
+             "status": c.get("status", "EM_ANALISE"), "data": c.get("data", "")}
+            for c in minhas
+        ])
+
+    def do_POST_candidatura(self, quem, body):
+        """Talento se candidata a uma vaga (uma vez por vaga)."""
+        tid = (quem or {}).get("talentoId")
+        if not tid:
+            return self._send_json({"erro": "Só o talento se candidata."}, 403)
+        try:
+            vaga_id = int(body.get("vagaId"))
+        except (TypeError, ValueError):
+            return self._send_json({"erro": "Informe a vaga."}, 400)
+        vaga = next((v for v in VAGAS if v["id"] == vaga_id), None)
+        if not vaga:
+            return self._send_json({"erro": "Vaga não encontrada."}, 404)
+        if any(c["talento_id"] == tid and c["vaga_id"] == vaga_id for c in CANDIDATURAS):
+            return self._send_json({"erro": "Você já se candidatou a esta vaga."}, 409)
+        perfil = perfil_de(tid)
+        if perfil.get("statusModeracao") == "BLOQUEADO":
+            return self._send_json({"erro": "Seu perfil está bloqueado na conferência: "
+                                            "corrija os dados e aguarde a liberação."}, 409)
+        CANDIDATURAS.append({"id": len(CANDIDATURAS) + 1, "talento_id": tid, "vaga_id": vaga_id,
+                             "status": "EM_ANALISE", "data": auth_mock.agora()})
+        auth_mock.auditar(quem["usuarioId"], "CANDIDATURA", "vaga " + str(vaga_id))
+        return self._send_json({"sucesso": True, "mensagem": "Candidatura enviada para a vaga " + vaga["titulo"] + "."}, 201)
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
@@ -883,6 +953,12 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 if link["motivo"] not in resultado.get("feedback", ""):
                     resultado["feedback"] = (resultado.get("feedback", "") + " " + link["motivo"]).strip()
             return self._send_json(resultado)
+
+        if self.path == "/api/candidaturas":
+            quem = self._exigir([auth_mock.PAPEL_TALENTO])
+            if not quem:
+                return
+            return self.do_POST_candidatura(quem, body)
 
         if self.path == "/api/submissoes":
             quem = auth_mock.quem_e(self._token() or "")

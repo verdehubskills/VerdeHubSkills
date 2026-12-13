@@ -48,6 +48,7 @@ public class AuthService {
     private final TalentoTrilhaRepository talentoTrilhaRepository;
     private final TalentoCompetenciaRepository talentoCompetenciaRepository;
     private final SubmissaoDesafioRepository submissaoDesafioRepository;
+    private final com.verdehubskills.api.repository.CandidaturaRepository candidaturaRepository;
 
     public AuthService(UsuarioRepository usuarioRepository,
                        TalentoRepository talentoRepository,
@@ -57,7 +58,8 @@ public class AuthService {
                        ConsentimentoService consentimentoService,
                        TalentoTrilhaRepository talentoTrilhaRepository,
                        TalentoCompetenciaRepository talentoCompetenciaRepository,
-                       SubmissaoDesafioRepository submissaoDesafioRepository) {
+                       SubmissaoDesafioRepository submissaoDesafioRepository,
+                       com.verdehubskills.api.repository.CandidaturaRepository candidaturaRepository) {
         this.usuarioRepository = usuarioRepository;
         this.talentoRepository = talentoRepository;
         this.recrutadorRepository = recrutadorRepository;
@@ -67,6 +69,7 @@ public class AuthService {
         this.talentoTrilhaRepository = talentoTrilhaRepository;
         this.talentoCompetenciaRepository = talentoCompetenciaRepository;
         this.submissaoDesafioRepository = submissaoDesafioRepository;
+        this.candidaturaRepository = candidaturaRepository;
     }
 
     // ---------------------------------------------------------------- login
@@ -223,6 +226,7 @@ public class AuthService {
         usuarioRepository.delete(alvo);
         if (talentoId != null) {
             // Eliminação definitiva: saem também as trilhas, competências e entregas do talento.
+            candidaturaRepository.deleteByTalentoId(talentoId);
             talentoTrilhaRepository.deleteByTalentoId(talentoId);
             talentoCompetenciaRepository.deleteByTalentoId(talentoId);
             submissaoDesafioRepository.findByTalentoId(talentoId)

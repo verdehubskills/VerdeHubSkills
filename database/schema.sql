@@ -180,3 +180,13 @@ COMMIT;
 
 -- LGPD: o titular pediu exclusão; a conta fica inativa até o admin concluir.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS exclusao_solicitada BOOLEAN DEFAULT FALSE;
+
+-- Candidatura do talento a uma vaga (liga o site à triagem do recrutador).
+CREATE TABLE IF NOT EXISTS candidaturas (
+    id SERIAL PRIMARY KEY,
+    talento_id INTEGER NOT NULL REFERENCES talentos(id) ON DELETE CASCADE,
+    vaga_id INTEGER NOT NULL REFERENCES vagas(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'EM_ANALISE',
+    data_candidatura TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT candidatura_unica UNIQUE (talento_id, vaga_id)
+);
