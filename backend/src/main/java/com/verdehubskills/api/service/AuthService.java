@@ -202,8 +202,20 @@ public class AuthService {
     }
 
     private LoginResponseDTO montarResposta(Usuario usuario) {
-        String nome = nomeExibicao(usuario);
+        String nomeExibicao = nomeExibicao(usuario);
         String token = tokenService.gerar(usuario);
+        // Dados do próprio perfil para o painel: nunca os de outro talento.
+        String nome = null;
+        String municipio = null;
+        String codigo = null;
+        if (usuario.getTalentoId() != null) {
+            var talento = talentoRepository.findById(usuario.getTalentoId()).orElse(null);
+            if (talento != null) {
+                nome = talento.getNomeCompleto();
+                municipio = talento.getMunicipio();
+                codigo = talento.getCodigoAnonimo();
+            }
+        }
         return LoginResponseDTO.of(
                 token,
                 tokenService.getExpiracaoMinutos(),
@@ -212,8 +224,11 @@ public class AuthService {
                 usuario.getPapel(),
                 usuario.getTalentoId(),
                 usuario.getRecrutadorId(),
+                nomeExibicao,
+                Boolean.TRUE.equals(usuario.getTrocarSenha()),
                 nome,
-                Boolean.TRUE.equals(usuario.getTrocarSenha())
+                municipio,
+                codigo
         );
     }
 

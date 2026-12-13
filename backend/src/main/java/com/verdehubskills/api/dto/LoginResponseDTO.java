@@ -11,11 +11,15 @@ public record LoginResponseDTO(
         Integer talentoId,
         Integer recrutadorId,
         String nomeExibicao,
-        boolean trocarSenha
+        boolean trocarSenha,
+        String nome,
+        String municipio,
+        String codigo
 ) {
     public static LoginResponseDTO of(String token, long minutos, Integer usuarioId, String email, String papel,
-                                      Integer talentoId, Integer recrutadorId, String nomeExibicao, boolean trocarSenha) {
+                                      Integer talentoId, Integer recrutadorId, String nomeExibicao,
+                                      boolean trocarSenha, String nome, String municipio, String codigo) {
         return new LoginResponseDTO(token, "Bearer", minutos, usuarioId, email, papel, talentoId, recrutadorId,
-                nomeExibicao, trocarSenha);
+                nomeExibicao, trocarSenha, nome, municipio, codigo);
     }
 }

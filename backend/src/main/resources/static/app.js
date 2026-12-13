@@ -654,6 +654,9 @@ function abrirSessaoComResposta(dados) {
     talentoId: dados.talentoId || null,
     recrutadorId: dados.recrutadorId || null,
     nomeExibicao: dados.nomeExibicao || dados.email,
+    nome: dados.nome || "",
+    municipio: dados.municipio || "",
+    codigo: dados.codigo || "",
     trocarSenha: !!dados.trocarSenha
   };
   try {
@@ -671,9 +674,57 @@ function abrirSessaoComResposta(dados) {
     navegar("admin");
     mostrarToast("Login como Administrador · você cria e gerencia os acessos de recrutador.");
   } else {
+    // O painel do talento é SEMPRE o perfil da conta logada: nunca o de outro talento.
+    if (sessaoAtual.codigo) talentoAtivoCodigo = sessaoAtual.codigo;
+    carregarPerfilDoTalentoLogado();
     navegar("talento");
-    mostrarToast("Login como Talento · área do recrutador bloqueada nesta sessão.");
+    mostrarToast("Login como Talento · você vê apenas o seu perfil.");
   }
+}
+
+// ---------------------------------------------------------
+// PERFIL DO TALENTO LOGADO (nada de trocar de talento logado)
+// ---------------------------------------------------------
+const PERFIL_PROPRIO = {};
+
+function perfilDoTalentoLogado() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") return null;
+  return PERFIL_PROPRIO;
+}
+
+/** Traz do servidor o perfil da conta logada (competências, XP) e mescla no seed local. */
+async function carregarPerfilDoTalentoLogado() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") return;
+  Object.assign(PERFIL_PROPRIO, {
+    codigo: sessaoAtual.codigo || sessaoAtual.nomeExibicao,
+    nome: sessaoAtual.nome || "",
+    municipio: sessaoAtual.municipio || "",
+    estado: "RS",
+    xp: 0,
+    competencias: [],
+    trilhasConcluidas: [],
+    novo: true
+  });
+  if (!apiOnline || !sessaoAtual.talentoId) return;
+  try {
+    const resp = await apiFetch("/api/talentos/" + sessaoAtual.talentoId);
+    if (!resp.ok) return;
+    const p = await resp.json();
+    Object.assign(PERFIL_PROPRIO, {
+      codigo: p.codigo || PERFIL_PROPRIO.codigo,
+      nome: p.nome || PERFIL_PROPRIO.nome,
+      municipio: p.municipio || PERFIL_PROPRIO.municipio,
+      xp: typeof p.xp === "number" ? p.xp : 0,
+      nivel: p.nivel || 1,
+      competencias: (p.competencias || []).map((c) => ({
+        nome: c.nome || c.nomeCompetencia,
+        proficiencia: c.proficiencia || 0,
+        categoria: c.categoria || "",
+        validada: true
+      })),
+      novo: !!p.novo
+    });
+  } catch (_) {}
 }
 const ROTAS_TALENTO = ["talento", "arena", "vagas-sec", "candidaturas-sec"];
 const ROTAS_RECRUTADOR = ["recrutador"];
@@ -914,6 +965,8 @@ async function processarTrocaSenha(event) {
 
 function fazerLogout() {
   sessaoAtual = null;
+  const caixaNovo = document.getElementById("boas-vindas-novo");
+  if (caixaNovo) caixaNovo.classList.add("hidden");
   try {
     sessionStorage.removeItem("vhs_sessao");
   } catch (_) {}
@@ -937,6 +990,12 @@ let estadoSelecionadoTalento = "TODOS";
 function popularSeletorTalentosPorEstado(estadoFiltro = estadoSelecionadoTalento) {
   const select = document.getElementById("seletor-talento-demo");
   if (!select) return;
+  // Logado como talento não existe "trocar de talento": o painel é o dele.
+  const logado = sessaoAtual && sessaoAtual.role === "talento";
+  select.classList.toggle("hidden", !!logado);
+  const seletorEstado = document.getElementById("seletor-estado-talento");
+  if (seletorEstado) seletorEstado.classList.toggle("hidden", !!logado);
+  if (logado) return;
 
   const ufs = estadoFiltro === "TODOS" ? ESTADOS_DISPONIVEIS : [estadoFiltro];
   let htmlOpt = "";
@@ -1087,6 +1146,8 @@ function obterRankingOrdenado() {
 }
 
 function obterTalentoAtivo() {
+  // Logado como talento: o painel mostra o perfil da conta logada, nunca outro talento.
+  if (sessaoAtual && sessaoAtual.role === "talento" && PERFIL_PROPRIO.codigo) return PERFIL_PROPRIO;
   return DATA.talentos.find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
 }
 
@@ -1196,7 +1257,9 @@ function renderTudo() {
 
   const saud = document.getElementById("talento-saudacao");
   if (saud) {
-    saud.textContent = `Olá, ${ativo.codigo} (${ativo.municipio}, ${ativo.estado}). Seu potencial conecta você a oportunidades reais.`;
+    saud.textContent = sessaoAtual && sessaoAtual.role === "talento"
+      ? `Olá, ${sessaoAtual.nome || ativo.codigo}. Seu painel mostra apenas o seu perfil: complete o currículo, faça as trilhas e os desafios para ganhar XP.`
+      : `Olá, ${ativo.codigo} (${ativo.municipio}, ${ativo.estado}). Seu potencial conecta você a oportunidades reais.`;
   }
 
   const xpTxt = document.getElementById("xptext");
@@ -1211,6 +1274,9 @@ function renderTudo() {
   const scoresEl = document.getElementById("scores-categorias");
   if (scoresEl) {
     const m = calcularMatch(ativo);
+    if (!m) {
+      scoresEl.innerHTML = '<div class="mini-score-card"><small>Sem competências validadas</small><strong>0 <small>/100</small></strong></div>';
+    } else {
     const eixos = [
       ["Técnica", Math.min(99, Math.round(m - 4))],
       ["Verde / ESG", Math.min(99, Math.round(m - 7))],
@@ -1219,13 +1285,17 @@ function renderTudo() {
     scoresEl.innerHTML = eixos
       .map(([nome, nota]) => `<div class="mini-score-card"><small>${nome}</small><strong>${nota} <small>/100</small></strong></div>`)
       .join("");
+    }
   }
 
   const compBars = document.getElementById("comp-bars");
   if (compBars) {
-    compBars.innerHTML = (ativo.competencias || [])
-      .map((c) => `<div class="bar-row"><span>${c.nome}</span><div class="progress-track"><div class="progress-fill" style="width:${c.proficiencia}%"></div></div><strong>${c.proficiencia}%</strong></div>`)
-      .join("");
+    const comps = ativo.competencias || [];
+    compBars.innerHTML = comps.length
+      ? comps
+          .map((c) => `<div class="bar-row"><span>${c.nome}</span><div class="progress-track"><div class="progress-fill" style="width:${c.proficiencia}%"></div></div><strong>${c.proficiencia}%</strong></div>`)
+          .join("")
+      : '<p class="muted-sm">Nenhuma competência validada ainda. Faça uma trilha e entregue o micro-desafio: a competência entra aqui depois da validação.</p>';
   }
 
   popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
@@ -1237,6 +1307,7 @@ function renderTudo() {
   renderCandidaturas();
   renderRanking();
   renderKanban();
+  atualizarPainelNovoTalento();
 }
 
 function renderVagasTalento() {
@@ -1970,6 +2041,93 @@ async function alternarAtivoUsuario(usuarioId, ativo) {
   } catch (_) {}
 }
 
+// ---------------------------------------------------------
+// CURRÍCULO DO TALENTO LOGADO (salvo neste navegador, por conta)
+// ---------------------------------------------------------
+function chaveCurriculo() {
+  return "vhs-curriculo-" + ((sessaoAtual && sessaoAtual.email) || "anonimo");
+}
+
+function lerCurriculo() {
+  try {
+    return JSON.parse(localStorage.getItem(chaveCurriculo()) || "{}") || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function percentualCurriculo(cur) {
+  const campos = [cur.titulo, cur.resumo, cur.experiencias, cur.formacao];
+  const preenchidos = campos.filter((c) => (c || "").trim().length > 0).length;
+  return Math.round((preenchidos / campos.length) * 100);
+}
+
+function abrirCurriculo() {
+  const cur = lerCurriculo();
+  const set = (id, valor) => {
+    const el = document.getElementById(id);
+    if (el) el.value = valor || "";
+  };
+  set("cur-titulo", cur.titulo);
+  set("cur-resumo", cur.resumo);
+  set("cur-exp", cur.experiencias);
+  set("cur-formacao", cur.formacao);
+  const modal = document.getElementById("curriculo-modal");
+  if (modal) modal.classList.remove("hidden");
+}
+
+function fecharModalCurriculo() {
+  const modal = document.getElementById("curriculo-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function salvarCurriculo(event) {
+  event.preventDefault();
+  const cur = {
+    titulo: (document.getElementById("cur-titulo")?.value || "").trim(),
+    resumo: (document.getElementById("cur-resumo")?.value || "").trim(),
+    experiencias: (document.getElementById("cur-exp")?.value || "").trim(),
+    formacao: (document.getElementById("cur-formacao")?.value || "").trim()
+  };
+  try {
+    localStorage.setItem(chaveCurriculo(), JSON.stringify(cur));
+  } catch (_) {}
+  fecharModalCurriculo();
+  atualizarPainelNovoTalento();
+  mostrarToast("Currículo salvo.");
+}
+
+/** Painel de primeiros passos: currículo, trilhas e desafios da própria conta. */
+function atualizarPainelNovoTalento() {
+  const caixa = document.getElementById("boas-vindas-novo");
+  if (!caixa) return;
+  const logado = sessaoAtual && sessaoAtual.role === "talento";
+  caixa.classList.toggle("hidden", !logado);
+  if (!logado) return;
+
+  const cur = lerCurriculo();
+  const pct = percentualCurriculo(cur);
+  const elCur = document.getElementById("passo-curriculo");
+  if (elCur) elCur.textContent = pct + "%";
+
+  const minhas = submissoesHistorico.filter((x) => x.codigo === (sessaoAtual.codigo || ""));
+  const elDes = document.getElementById("passo-desafios");
+  if (elDes) elDes.textContent = minhas.length + (minhas.length === 1 ? " entregue" : " entregues");
+
+  const elTri = document.getElementById("passo-trilhas");
+  if (elTri) {
+    const feitas = (perfilDoTalentoLogado() || {}).trilhasConcluidas || [];
+    elTri.textContent = feitas.length + " de " + (DATA.trilhas ? DATA.trilhas.length : 14);
+  }
+
+  const resumo = document.getElementById("curriculo-resumo");
+  if (resumo) {
+    resumo.innerHTML = pct > 0
+      ? `<div class="drawer-box" style="padding:12px"><strong>${escaparHtml(cur.titulo || "Currículo em andamento")}</strong><br><span class="muted-sm">${escaparHtml((cur.resumo || "").slice(0, 180))}</span></div>`
+      : '<p class="muted-sm" style="margin:0">Seu currículo ainda está vazio: comece pelo título profissional e um resumo curto.</p>';
+  }
+}
+
 function navegar(secaoId) {
   if (ROTAS_TALENTO.includes(secaoId)) {
     if (!sessaoAtual) {
@@ -2020,6 +2178,10 @@ function navegar(secaoId) {
 }
 
 function trocarTalentoDemo(codigo) {
+  if (sessaoAtual && sessaoAtual.role === "talento") {
+    mostrarToast("Você está logado: seu painel mostra apenas o seu perfil.");
+    return;
+  }
   talentoAtivoCodigo = codigo;
   const ativo = obterTalentoAtivo();
   document.getElementById("header-nome").textContent = ativo.codigo;

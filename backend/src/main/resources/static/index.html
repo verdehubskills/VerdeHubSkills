@@ -308,6 +308,38 @@
         </div>
       </div>
 
+      <!-- Conta nova: currículo e primeiro passo. Só aparece para quem acabou de se cadastrar. -->
+      <div class="surface-card hidden" id="boas-vindas-novo" style="margin-bottom:18px">
+        <div class="card-top-row">
+          <div>
+            <span class="kicker-green">PRIMEIROS PASSOS</span>
+            <h3 style="margin:6px 0 4px">Sua conta está criada. Agora é construir o perfil.</h3>
+            <p class="muted-sm" style="margin:0">
+              Seu XP e suas competências começam em zero: o que conta aqui é trilha concluída e entrega aprovada.
+            </p>
+          </div>
+          <span class="pill-outline">0 XP</span>
+        </div>
+        <div class="mini-3-grid" style="margin-top:14px">
+          <div class="mini-score-card">
+            <small>1. Currículo</small>
+            <strong id="passo-curriculo">0%</strong>
+            <button class="btn-outline-sm" style="margin-top:8px" onclick="abrirCurriculo()">Preencher currículo</button>
+          </div>
+          <div class="mini-score-card">
+            <small>2. Trilhas</small>
+            <strong id="passo-trilhas">0 de 14</strong>
+            <button class="btn-outline-sm" style="margin-top:8px" onclick="navegar('arena')">Ver trilhas</button>
+          </div>
+          <div class="mini-score-card">
+            <small>3. Desafios</small>
+            <strong id="passo-desafios">0 entregues</strong>
+            <button class="btn-outline-sm" style="margin-top:8px" onclick="navegar('arena')">Ir para a Arena</button>
+          </div>
+        </div>
+        <div id="curriculo-resumo" style="margin-top:12px"></div>
+      </div>
+
       <div class="talento-layout">
         <!-- Coluna Esquerda: Mapa de Competências & XP -->
         <div class="surface-card">
@@ -755,6 +787,36 @@
       </div>
     </section>
   </main>
+
+
+  <!-- Currículo do talento logado (fica salvo neste navegador) -->
+  <div id="curriculo-modal" class="modal hidden" onclick="if (event.target === this) fecharModalCurriculo()">
+    <div class="modal-box" style="max-width:520px">
+      <div class="card-top-row" style="margin-bottom:8px">
+        <span class="pill-green-soft">MEU CURRÍCULO</span>
+        <button class="btn-outline-sm" onclick="fecharModalCurriculo()" style="padding:4px 10px">✕</button>
+      </div>
+      <h2 style="margin:6px 0 4px">Seu currículo</h2>
+      <p class="muted-sm" style="margin-bottom:16px">
+        O recrutador só vê seu nome depois de solicitar entrevista; o currículo é seu, para organizar a própria trajetória.
+      </p>
+      <form onsubmit="salvarCurriculo(event)">
+        <label for="cur-titulo">Título profissional</label>
+        <input id="cur-titulo" type="text" placeholder="Ex.: Técnico em eficiência energética" />
+
+        <label for="cur-resumo" style="margin-top:10px">Resumo</label>
+        <textarea id="cur-resumo" rows="3" placeholder="O que você sabe fazer, em duas linhas"></textarea>
+
+        <label for="cur-exp" style="margin-top:10px">Experiências (uma por linha)</label>
+        <textarea id="cur-exp" rows="3" placeholder="Empresa · função · período"></textarea>
+
+        <label for="cur-formacao" style="margin-top:10px">Formação (uma por linha)</label>
+        <textarea id="cur-formacao" rows="2" placeholder="Curso · instituição · ano"></textarea>
+
+        <button type="submit" class="btn-primary-full" style="margin-top:14px">Salvar currículo</button>
+      </form>
+    </div>
+  </div>
 
   <!-- Modal de Autenticação -->
   <div id="login-modal" class="modal hidden" onclick="if (event.target === this) fecharModalLogin()">

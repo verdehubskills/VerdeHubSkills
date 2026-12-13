@@ -255,9 +255,17 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             if quem["papel"] != auth_mock.PAPEL_ADMIN and quem["talentoId"] != tid:
                 return self._send_json({"erro": "Você só pode ver o seu próprio perfil."}, 403)
+            # Talento criado pelo site não está no seed: o perfil vem do cadastro (novo, zerado).
             talento = next((x for x in TALENTOS if x["id"] == tid), None)
             if not talento:
-                return self._send_json({"erro": "Talento não encontrado"}, 404)
+                novo = auth_mock.usuario_por_id(quem["usuarioId"]) or {}
+                if novo.get("talento_id") != tid:
+                    return self._send_json({"erro": "Talento não encontrado"}, 404)
+                return self._send_json({
+                    "id": tid, "codigo": novo.get("codigo") or "", "nome": novo.get("nome") or "",
+                    "municipio": novo.get("municipio") or "", "xp": 0, "nivel": 1, "competencias": [],
+                    "novo": True,
+                })
             return self._send_json({
                 "id": talento["id"],
                 "codigo": talento["codigo"],

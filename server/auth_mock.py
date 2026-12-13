@@ -113,6 +113,9 @@ def resposta_login(usuario):
         "recrutadorId": usuario["recrutador_id"],
         "nomeExibicao": usuario["nome_exibicao"],
         "trocarSenha": usuario["trocar_senha"],
+        "nome": usuario.get("nome") or "",
+        "municipio": usuario.get("municipio") or "",
+        "codigo": usuario.get("codigo") or usuario.get("nome_exibicao") or "",
     }
 
 
@@ -127,11 +130,13 @@ def cadastrar_talento(body, proximo_codigo):
     PROXIMO_ID[0] += 1
     talento_id = proximo_codigo[0]
     proximo_codigo[0] += 1
+    codigo = f"TALENTO-#{talento_id:03d}"
     usuario = {
         "id": PROXIMO_ID[0], "email": email, "senha_hash": bcrypt_hash(senha),
         "papel": PAPEL_TALENTO, "ativo": True, "pendente": False, "trocar_senha": False,
         "talento_id": talento_id, "recrutador_id": None,
-        "nome_exibicao": f"TALENTO-#{talento_id:03d}",
+        "nome_exibicao": codigo, "nome": (body.get("nome") or "").strip(),
+        "municipio": (body.get("municipio") or "").strip(), "codigo": codigo,
     }
     USUARIOS.append(usuario)
     return usuario, None
