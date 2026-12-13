@@ -376,6 +376,17 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return None
         return quem
 
+    def _exigir_troca_de_senha(self, caminho):
+        """Senha temporária: só troca de senha (e /me, /logout) até o usuário trocar."""
+        liberadas = ("/api/auth/trocar-senha", "/api/auth/me", "/api/auth/logout")
+        if any(caminho.startswith(x) for x in liberadas):
+            return False
+        quem = self._quem()
+        if not quem or not quem.get("trocarSenha"):
+            return False
+        self._send_json({"erro": "Troque a senha temporária antes de continuar."}, 403)
+        return True
+
     def _send_json(self, payload, status=200):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -538,6 +549,10 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+
+        # Senha temporária: nada além da troca de senha até o usuário trocar.
+        if self._exigir_troca_de_senha(parsed.path):
+            return
 
         # Foto de perfil: a imagem guardada é servida como arquivo, não como JSON.
         if parsed.path.startswith("/api/fotos/"):
@@ -906,6 +921,9 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "emailContato": contato.get("email_contato"), "telefone": contato.get("telefone"),
                 "cnpj": contato.get("cnpj"), "site": contato.get("site"),
             }, 201)
+
+        if self._exigir_troca_de_senha(self.path):
+            return
 
         # Daqui para baixo tudo exige login e papel.
         if self.path in ("/api/explicar-match", "/api/entrevista-simulada", "/api/validacao-ia", "/api/submissoes"):

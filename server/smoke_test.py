@@ -48,6 +48,19 @@ s,d = req("POST","/api/candidaturas",{"vagaId":10},token=T); ok(s==409,"candidat
 s,d = req("GET","/api/candidaturas",token=T); ok(s==200 and any(c["vagaId"]==10 for c in d),"minhas candidaturas")
 s,d = req("GET","/api/candidaturas/vaga?vaga=10",token=R); ok(s==200,"triagem da vaga (recrutador)")
 s,d = req("GET","/api/candidaturas/vaga?vaga=10",token=T); ok(s==403,"talento nao ve triagem")
+# Senha temporária do recrutador criado pelo admin: só a troca é liberada.
+s,d = req("POST","/api/admin/recrutadores",{"empresa":"Solaris Energia","responsavel":"Maria",
+    "email":"maria@solaris.com.br","cnpj":"11.222.333/0001-44"},token=A)
+ok(s==201 and d.get("senhaTemporaria"),"admin cria recrutador com senha temporaria")
+temp = d.get("senhaTemporaria","")
+s,d = req("POST","/api/auth/login",{"email":"maria@solaris.com.br","senha":temp})
+TN = d.get("accessToken","")
+ok(s==200 and d.get("trocarSenha") is True,"login com senha temporaria pede troca")
+s,d = req("GET","/api/vagas",token=TN); ok(s==403,"senha temporaria fecha as outras rotas")
+s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":temp,"novaSenha":"NovaSenha123"},token=TN)
+ok(s==200 and d.get("trocarSenha") is False,"troca de senha libera o acesso")
+s,d = req("POST","/api/auth/login",{"email":"maria@solaris.com.br","senha":"NovaSenha123"}); ok(s==200,"login com a senha nova")
+
 print("")
 print("FALHAS:", falhas if falhas else "nenhuma")
 sys.exit(1 if falhas else 0)

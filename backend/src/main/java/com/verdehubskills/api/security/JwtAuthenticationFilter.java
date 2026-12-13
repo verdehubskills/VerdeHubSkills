@@ -30,6 +30,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.tokenService = tokenService;
     }
 
+    /** Quem ainda está com senha temporária só troca a senha; o resto é recusado aqui. */
+    public static boolean precisaTrocarSenha(Claims claims) {
+        return claims != null && Boolean.TRUE.equals(claims.get("trocarSenha"));
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -39,6 +44,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = header.substring(7).trim();
             Claims claims = tokenService.ler(token);
             if (claims != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                // Senha temporária obriga a troca: as demais rotas ficam fechadas até trocar.
+                if (Boolean.TRUE.equals(claims.get("trocarSenha")) && !caminhoDeTrocaDeSenha(request.getRequestURI())) {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"erro\":\"Troque a senha temporaria antes de continuar.\"}");
+                    return;
+                }
                 String papel = String.valueOf(claims.get("papel"));
                 UsuarioAutenticado principal = new UsuarioAutenticado(
                         Integer.valueOf(claims.getSubject()),
@@ -55,6 +67,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+    }
+
+    /** As únicas rotas liberadas para quem ainda está com a senha temporária. */
+    private static boolean caminhoDeTrocaDeSenha(String uri) {
+        return uri != null && (uri.startsWith("/api/auth/trocar-senha")
+                || uri.startsWith("/api/auth/me")
+                || uri.startsWith("/api/auth/logout"));
     }
 
     /** Quem está autenticado nesta requisição, do jeito que o token diz. */
