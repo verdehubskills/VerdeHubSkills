@@ -682,7 +682,6 @@ function abrirSessaoComResposta(dados) {
       renderTudo();
     });
     navegar("talento");
-    mostrarToast("Login como Talento · você vê apenas o seu perfil.");
   }
 }
 
@@ -690,6 +689,10 @@ function abrirSessaoComResposta(dados) {
 // PERFIL DO TALENTO LOGADO (nada de trocar de talento logado)
 // ---------------------------------------------------------
 const PERFIL_PROPRIO = {};
+// Foto escolhida no formulário (data URL) enquanto o perfil não é salvo.
+let fotoPerfilEscolhida = null;
+// Contatos que vieram do servidor ao solicitar entrevista (código anônimo -> {email, telefone}).
+const CONTATOS_REAIS = {};
 
 function perfilDoTalentoLogado() {
   if (!sessaoAtual || sessaoAtual.role !== "talento") return null;
@@ -780,6 +783,13 @@ function carregarSessaoSalva() {
   aplicarEstadoSessaoNaUI();
 }
 
+/** Só o primeiro nome na barra de cima: nome comprido não quebra o layout. */
+function primeiroNome(completo) {
+  const partes = String(completo || "").trim().split(/\s+/);
+  const primeiro = partes[0] || "Talento";
+  return primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase();
+}
+
 function aplicarEstadoSessaoNaUI() {
   const role = sessaoAtual ? sessaoAtual.role : null;
 
@@ -810,30 +820,44 @@ function aplicarEstadoSessaoNaUI() {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
-    if (avatar) avatar.textContent = "T";
-    // Nome na frente (o código anônimo vai na segunda linha): o card precisa ser legível.
+    if (avatar) {
+      if (PERFIL_PROPRIO.fotoUrl) {
+        avatar.textContent = "";
+        avatar.style.backgroundImage = `url("${PERFIL_PROPRIO.fotoUrl}")`;
+        avatar.style.backgroundSize = "cover";
+        avatar.style.backgroundPosition = "center";
+      } else {
+        avatar.textContent = "T";
+        avatar.style.backgroundImage = "";
+      }
+    }
+    const nomeCompleto = (sessaoAtual && sessaoAtual.nome) || (ativo && ativo.nome) || "Talento";
     if (nome) {
-      nome.textContent = (sessaoAtual && sessaoAtual.nome) || (ativo && ativo.nome) || "Talento";
-      nome.title = (ativo && ativo.codigo) || "";
+      nome.textContent = primeiroNome(nomeCompleto);
+      nome.title = nomeCompleto + ((ativo && ativo.codigo) ? " · " + ativo.codigo : "");
     }
     if (sub) {
       const cidade = (sessaoAtual && sessaoAtual.municipio) || (ativo && ativo.municipio) || "";
-      sub.textContent = `Talento · ${(ativo && ativo.codigo) || "—"}${cidade ? " · " + cidade : ""}`;
+      sub.textContent = ((ativo && ativo.codigo) || "Talento") + (cidade ? " · " + cidade : "");
     }
   } else if (role === "recrutador") {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
     if (avatar) avatar.textContent = "R";
-    if (nome) nome.textContent = (sessaoAtual && sessaoAtual.nomeExibicao) || "Nexo Tecnologia";
-    if (sub) sub.textContent = "Recrutador · Acesso Isolado";
+    const empresa = (sessaoAtual && sessaoAtual.nomeExibicao) || "Recrutador";
+    if (nome) {
+      nome.textContent = empresa.length > 18 ? empresa.slice(0, 17).trim() + "…" : empresa;
+      nome.title = empresa;
+    }
+    if (sub) sub.textContent = "Recrutador";
   } else if (role === "admin") {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
     if (avatar) avatar.textContent = "A";
-    if (nome) nome.textContent = "Administrador";
-    if (sub) sub.textContent = "Admin · Acessos e recrutadores";
+    if (nome) nome.textContent = "Admin";
+    if (sub) sub.textContent = "Administrador";
   }
 }
 
@@ -1195,8 +1219,19 @@ function aderenciaVaga(talento, vaga) {
   return Math.min(99, score);
 }
 
+/**
+ * Talentos de DEMONSTRAÇÃO (fictício). Quando há uma conta de verdade logada, a base
+ * fictícia sai da tela: nada de dados inventados no painel de quem se cadastrou.
+ */
+function talentosDemonstracao() {
+  const ficticios = DATA.talentos.filter((t) => t.ficticio === true || t.ficticio === undefined);
+  const temContaReal = !!(sessaoAtual && sessaoAtual.role === "talento");
+  if (temContaReal) return [];
+  return ficticios;
+}
+
 function obterRankingOrdenado() {
-  return DATA.talentos
+  return talentosDemonstracao()
     .map((t) => ({ ...t, match: calcularMatch(t) }))
     .sort((a, b) => b.match - a.match || (b.trilhasConcluidas || 0) - (a.trilhasConcluidas || 0));
 }
@@ -1215,7 +1250,7 @@ function obterTalentoAtivo() {
     return PERFIL_PROPRIO;
   }
   // Sem sessão: modo demonstração, com a lista de talentos de exemplo.
-  return DATA.talentos.find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
+  return talentosDemonstracao().find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
 }
 
 // Gráfico Radar Holográfico com nós luminosos e gradiente
@@ -1225,18 +1260,19 @@ function radarSVG(talento, holo = false) {
     map[c.nome] = c.proficiencia;
   });
 
+  // Competência que não foi validada por entrega aprovada vale ZERO: nada de número de enfeite.
   const valores = [
-    map["Análise de Dados"] || map["Automação"] || 86,
-    map["Eficiência Energética"] || map["Energia Solar"] || 80,
-    map["Organização"] || 95,
-    map["Resolução de Problemas"] || 88,
-    map["Comunicação"] || 96
+    map["Análise de Dados"] || map["Automação"] || 0,
+    map["Eficiência Energética"] || map["Energia Solar"] || 0,
+    map["Organização"] || 0,
+    map["Resolução de Problemas"] || 0,
+    map["Comunicação"] || 0
   ];
 
   const cx = 150;
   const cy = 122;
   const R = 82;
-  const labels = ["Técnica", "Verde/ESG", "Organização", "Resolução", "Comunicação"];
+  const labels = ["Análise de Dados / Automação", "Eficiência Energética / Solar", "Organização", "Resolução de Problemas", "Comunicação"];
   const uid = holo ? "holo" : "std";
 
   const ponto = (idx, raioPct) => {
@@ -1301,23 +1337,24 @@ function renderTudo() {
   const rank = obterRankingOrdenado();
   const ativo = obterTalentoAtivo();
 
+  const baseVisivel = talentosDemonstracao();
   const kpiTal = document.getElementById("kpi-talentos");
-  if (kpiTal) kpiTal.textContent = `${DATA.talentos.length}+`;
+  if (kpiTal) kpiTal.textContent = `${baseVisivel.length}+`;
 
   const kpiVagas = document.getElementById("kpi-vagas");
   if (kpiVagas) kpiVagas.textContent = String(DATA.vagas.length);
 
   const recTotal = document.getElementById("rec-total-talentos");
-  if (recTotal) recTotal.textContent = String(DATA.talentos.length);
+  if (recTotal) recTotal.textContent = String(baseVisivel.length);
 
   const funilRanq = document.getElementById("funil-ranq");
-  if (funilRanq) funilRanq.textContent = String(DATA.talentos.length);
+  if (funilRanq) funilRanq.textContent = String(baseVisivel.length);
 
   const rHero = document.getElementById("radar-hero-holo");
-  if (rHero) rHero.innerHTML = radarSVG(rank[0], true);
+  if (rHero) rHero.innerHTML = rank[0] ? radarSVG(rank[0], true) : "";
 
   const rl = document.getElementById("radar-landing");
-  if (rl) rl.innerHTML = radarSVG(rank[0]);
+  if (rl) rl.innerHTML = rank[0] ? radarSVG(rank[0]) : "";
 
   const rt = document.getElementById("radar-talento");
   if (rt) rt.innerHTML = radarSVG(ativo);
@@ -1811,7 +1848,7 @@ function renderRanking() {
             <td><strong class="xp-green-text">${fmtPct(t.match)}%</strong></td>
             <td><strong>${fmtPct(aderenciaVaga(t, DATA.vagas.find((v) => v.id === vagaRankingId) || DATA.vagas[0]))}%</strong></td>
             <td>
-              <button class="btn-primary-sm" onclick="solicitarEntrevista('${t.codigo}')">Solicitar Entrevista →</button>
+              <button class="btn-primary-sm" onclick="solicitarEntrevista('${t.codigo}', ${t.id || 0})">Solicitar Entrevista →</button>
             </td>
           </tr>
         `
@@ -1831,7 +1868,7 @@ function renderRanking() {
   if (completoEl) completoEl.innerHTML = montarTabela(lista, Math.max(20, Math.min(25, lista.length)));
 }
 
-async function solicitarEntrevista(codigo) {
+async function solicitarEntrevista(codigo, talentoId = 0) {
   const talento = DATA.talentos.find((t) => t.codigo === codigo);
   let nomeLiberado = talento ? talento.nome : "Talento Demonstrativo";
 
@@ -1840,11 +1877,13 @@ async function solicitarEntrevista(codigo) {
       const resp = await apiFetch("/api/recrutamento/solicitar-entrevista", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vagaId: vagaRankingId, talentoCodigo: codigo })
+        body: JSON.stringify({ vagaId: vagaRankingId, talentoCodigo: codigo, talentoId })
       });
       if (resp.ok) {
         const json = await resp.json();
         if (json.nomeCompleto) nomeLiberado = json.nomeCompleto;
+        // Guarda o contato que o servidor devolveu (cadastro real), sem inventar nada.
+        CONTATOS_REAIS[codigo] = { email: json.email || "", telefone: json.telefone || "" };
       }
     } catch (_) {}
   }
@@ -1869,13 +1908,19 @@ async function solicitarEntrevista(codigo) {
   trocarAbaRecrutador("entrevistas");
 }
 
+/**
+ * Contato de quem vai ser entrevistado. Nada é inventado: se o cadastro não tem
+ * e-mail ou telefone, o campo aparece vazio em vez de um dado de exemplo.
+ * Para conta de verdade, o contato vem do perfil salvo no servidor (PERFIL_PROPRIO).
+ */
 function contatoTalento(codigo) {
+  if (sessaoAtual && sessaoAtual.role === "talento" && PERFIL_PROPRIO.codigo === codigo) {
+    return { email: PERFIL_PROPRIO.email || sessaoAtual.usuario || "", telefone: PERFIL_PROPRIO.telefone || "" };
+  }
+  if (CONTATOS_REAIS[codigo]) return CONTATOS_REAIS[codigo];
   const talento = DATA.talentos.find((x) => x.codigo === codigo);
-  const numero = codigo.replace("TALENTO-#", "");
-  return {
-    email: talento?.email || `talento${numero}@exemplo.com.br`,
-    telefone: talento?.telefone || `(51) 98000-${String(numero).padStart(4, "0")}`
-  };
+  if (!talento) return { email: "", telefone: "" };
+  return { email: talento.email || "", telefone: talento.telefone || "" };
 }
 
 function agendarRapido(codigo, vaga, dias, hora) {
@@ -1949,13 +1994,18 @@ function renderKanban() {
                   return `
               <div class="kanban-card">
                 <span class="kicker-green">${item.codigo}</span>
-                <h4 style="margin:4px 0">${item.nomeDesbloqueado || "Identidade Protegida"}</h4>
+                <h4 style="margin:4px 0">${item.nomeDesbloqueado && item.nomeDesbloqueado !== item.codigo ? escaparHtml(item.nomeDesbloqueado) : "Identidade Protegida"}</h4>
                 <p class="muted-sm" style="margin:0 0 8px">${item.vaga}</p>
                 <small class="muted">${item.observacao}</small>
                 ${
-                  item.nomeDesbloqueado
-                    ? `<p class="muted-sm" style="margin-top:8px">📧 ${contatoTalento(item.codigo).email}<br>📱 ${contatoTalento(item.codigo).telefone}</p>`
-                    : ""
+                  (() => {
+                    if (!item.nomeDesbloqueado) return "";
+                    const c = contatoTalento(item.codigo);
+                    const linhas = [];
+                    if (c.email) linhas.push("📧 " + escaparHtml(c.email));
+                    if (c.telefone) linhas.push("📱 " + escaparHtml(c.telefone));
+                    return linhas.length ? `<p class="muted-sm" style="margin-top:8px">${linhas.join("<br>")}</p>` : "";
+                  })()
                 }
                 ${item.agendamento ? `<p class="pill-green-soft" style="margin-top:8px">🗓 ${item.agendamento}</p>` : ""}
                 ${item.decisao ? `<p class="muted-sm" style="margin-top:8px"><strong>Decisão: ${item.decisao}</strong></p>` : ""}
@@ -2283,7 +2333,19 @@ function abrirCurriculo() {
   set("cur-estado", p.estado);
   set("cur-disponibilidade", p.disponibilidade);
   set("cur-area", p.areaProfissional);
-  set("cur-foto", p.fotoUrl);
+  fotoPerfilEscolhida = null;
+  const preview = document.getElementById("cur-foto-preview");
+  if (preview) {
+    if (p.fotoUrl) {
+      preview.src = p.fotoUrl;
+      preview.classList.remove("hidden");
+    } else {
+      preview.removeAttribute("src");
+      preview.classList.add("hidden");
+    }
+  }
+  const btnRemover = document.getElementById("cur-foto-remover");
+  if (btnRemover) btnRemover.classList.toggle("hidden", !p.fotoUrl);
   set("cur-titulo", cur.tituloProfissional);
   set("cur-resumo", cur.resumo);
   set("cur-exp", cur.experiencias);
@@ -2337,6 +2399,60 @@ async function buscarCep(valor) {
   }
 }
 
+/** Lê a imagem escolhida no computador e guarda como foto do perfil (sem site externo). */
+function escolherFotoPerfil(input) {
+  const arquivo = input.files && input.files[0];
+  if (!arquivo) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) {
+    mostrarToast("Envie uma imagem JPG, PNG ou WEBP.");
+    input.value = "";
+    return;
+  }
+  if (arquivo.size > 2 * 1024 * 1024) {
+    mostrarToast("A imagem precisa ter até 2 MB.");
+    input.value = "";
+    return;
+  }
+  const leitor = new FileReader();
+  leitor.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // Reduz para 512px no maior lado: cabe no perfil sem pesar no banco.
+      const lado = Math.min(1, 512 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * lado);
+      canvas.height = Math.round(img.height * lado);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      fotoPerfilEscolhida = canvas.toDataURL("image/jpeg", 0.85);
+      const preview = document.getElementById("cur-foto-preview");
+      if (preview) {
+        preview.src = fotoPerfilEscolhida;
+        preview.classList.remove("hidden");
+      }
+      const btnRemover = document.getElementById("cur-foto-remover");
+      if (btnRemover) btnRemover.classList.remove("hidden");
+      mostrarToast("Foto pronta. Clique em salvar para guardar no perfil.");
+    };
+    img.onerror = () => mostrarToast("Não foi possível ler esta imagem.");
+    img.src = leitor.result;
+  };
+  leitor.readAsDataURL(arquivo);
+}
+
+function removerFotoPerfil() {
+  fotoPerfilEscolhida = "";
+  const input = document.getElementById("cur-foto-arquivo");
+  if (input) input.value = "";
+  const preview = document.getElementById("cur-foto-preview");
+  if (preview) {
+    preview.removeAttribute("src");
+    preview.classList.add("hidden");
+  }
+  const btnRemover = document.getElementById("cur-foto-remover");
+  if (btnRemover) btnRemover.classList.add("hidden");
+  mostrarToast("Foto marcada para remoção. Clique em salvar.");
+}
+
 async function salvarCurriculo(event) {
   event.preventDefault();
   const val = (id) => (document.getElementById(id)?.value || "").trim();
@@ -2355,7 +2471,7 @@ async function salvarCurriculo(event) {
     estado: val("cur-estado").toUpperCase(),
     disponibilidade: val("cur-disponibilidade"),
     areaProfissional: val("cur-area"),
-    fotoUrl: val("cur-foto"),
+    fotoUrl: fotoPerfilEscolhida === null ? (PERFIL_PROPRIO.fotoUrl || "") : fotoPerfilEscolhida,
     tituloProfissional: val("cur-titulo"),
     resumo: val("cur-resumo"),
     experiencias: val("cur-exp"),
@@ -2428,6 +2544,11 @@ function rotuloFinalidade(f) {
   return f === "MARKETING" ? "Comunicações e novidades por e-mail" : "Termos de Uso e Política de Privacidade";
 }
 
+function fecharModalLgpd() {
+  const modal = document.getElementById("lgpd-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
 async function abrirMeusDados() {
   if (!sessaoAtual) {
     mostrarToast("Entre na sua conta para ver os seus dados.");
@@ -2460,6 +2581,31 @@ async function abrirMeusDados() {
         <span class="muted-sm">${escaparHtml(d.email)} · perfil ${escaparHtml(d.papel)}${d.codigoAnonimo ? " · " + escaparHtml(d.codigoAnonimo) : ""}</span><br>
         <span class="muted-sm">XP: ${d.xp ?? 0} · competências: ${(d.competencias || []).length ? escaparHtml(d.competencias.join(", ")) : "nenhuma ainda"} · trilhas concluídas: ${(d.trilhasConcluidas || []).length}</span>
       </div>
+      <h4 style="margin:4px 0 8px">Dados do meu perfil</h4>
+      ${(() => {
+        const p = d.perfil || {};
+        const linha = (rotulo, valor) => `<div style="display:flex;gap:8px;padding:2px 0"><span class="muted-sm" style="min-width:130px">${rotulo}</span><span>${escaparHtml(valor || "—")}</span></div>`;
+        const cur = d.curriculo || {};
+        return `
+        <div class="drawer-box" style="padding:12px;margin-bottom:12px">
+          ${linha("Nome", p.nome || d.nome)}
+          ${linha("E-mail", p.email || d.email)}
+          ${linha("Telefone", p.telefone)}
+          ${linha("Nascimento", p.dataNascimento)}
+          ${linha("Gênero", p.genero)}
+          ${linha("Endereço", [p.logradouro, p.numero, p.complemento, p.bairro].filter(Boolean).join(", "))}
+          ${linha("Cidade / UF", [p.municipio, p.estado].filter(Boolean).join(" / "))}
+          ${linha("CEP", p.cep)}
+          ${linha("Disponibilidade", p.disponibilidade)}
+          ${linha("Área de interesse", p.areaProfissional)}
+          ${linha("Conferência do perfil", p.statusModeracao === "APROVADO" ? "aprovado" : p.statusModeracao === "BLOQUEADO" ? "bloqueado — " + (p.motivoModeracao || "") : "aguardando o administrador")}
+          ${linha("Título profissional", cur.tituloProfissional)}
+          ${linha("Resumo", cur.resumo)}
+          ${linha("Experiências", cur.experiencias)}
+          ${linha("Formação", cur.formacao)}
+          <button class="btn-outline-sm" style="margin-top:10px" onclick="fecharModalLgpd(); abrirCurriculo()">Corrigir meus dados</button>
+        </div>`;
+      })()}
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
       ${cons || '<p class="muted-sm">Nenhum consentimento registrado.</p>'}
       <h4 style="margin:16px 0 8px">Seus direitos</h4>

@@ -36,9 +36,18 @@ PERFIS = {}        # talento_id -> {"xp": int, "competencias": [...], "trilhas":
 SUBMISSOES = []    # {id, talento_id, desafio_id, url, resumo, status, xp_creditado, data}
 
 
+def conta_de(talento_id):
+    """True quando o id pertence a uma conta de verdade (cadastrada pelo site)."""
+    return any(u.get("talento_id") == talento_id for u in auth_mock.USUARIOS)
+
+
 def perfil_de(talento_id):
-    """Perfil do talento: começa no seed (se houver) e recebe o que foi conquistado aqui."""
-    base = next((t for t in TALENTOS if t["id"] == talento_id), None)
+    """Perfil do talento: começa no seed (se houver) e recebe o que foi conquistado aqui.
+
+    Conta de verdade NUNCA herda nada do seed de demonstração: se o id colidir com um
+    talento fictício, o perfil começa zerado (0 XP, nenhuma competência).
+    """
+    base = None if conta_de(talento_id) else next((t for t in TALENTOS if t["id"] == talento_id), None)
     extra = PERFIS.setdefault(talento_id, {})
     usuario = next((u for u in auth_mock.USUARIOS if u.get("talento_id") == talento_id), None)
     competencias = list(extra.get("competencias") or (base or {}).get("competencias") or [])
@@ -69,11 +78,11 @@ CAMPOS_PERFIL = ["cep", "logradouro", "numero", "complemento", "bairro", "estado
                  "dataNascimento", "genero", "disponibilidade", "areaProfissional", "fotoUrl"]
 LIMITES = {"cep": 9, "logradouro": 120, "numero": 20, "complemento": 120, "bairro": 80, "estado": 2,
            "telefone": 40, "dataNascimento": 10, "genero": 20, "disponibilidade": 60,
-           "areaProfissional": 80, "fotoUrl": 300}
+           "areaProfissional": 80, "fotoUrl": 900000}
 
 
 def perfil_completo(talento_id):
-    base = next((t for t in TALENTOS if t["id"] == talento_id), None) or {}
+    base = {} if conta_de(talento_id) else (next((t for t in TALENTOS if t["id"] == talento_id), None) or {})
     extra = PERFIS.get(talento_id, {})
     dados = dict(base)
     dados.update(extra.get("dados") or {})
@@ -527,18 +536,23 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             if not quem:
                 return
             usuario = auth_mock.usuario_por_id(quem["usuarioId"]) or {}
-            perfil = perfil_de(usuario["talento_id"]) if usuario.get("talento_id") else None
+            # O titular vê TUDO o que a plataforma guarda dele — o mesmo perfil da tela de edição.
+            completo = perfil_completo(usuario["talento_id"]) if usuario.get("talento_id") else {}
             auth_mock.auditar(usuario["id"], "ACESSO_AOS_DADOS", "titular consultou os proprios dados")
             return self._send_json({
                 "email": usuario["email"],
                 "papel": usuario["papel"],
-                "nome": (perfil or {}).get("nome") or usuario.get("nome_exibicao"),
-                "municipio": (perfil or {}).get("municipio"),
-                "codigoAnonimo": (perfil or {}).get("codigo"),
-                "xp": (perfil or {}).get("xp", 0),
-                "competencias": [f"{c['nome']} ({c['proficiencia']})" for c in (perfil or {}).get("competencias", [])],
-                "trilhasConcluidas": (perfil or {}).get("trilhasIds", []),
-                "curriculo": (perfil or {}).get("curriculo") or {},
+                "nome": completo.get("nome") or usuario.get("nome_exibicao"),
+                "municipio": completo.get("municipio"),
+                "codigoAnonimo": completo.get("codigoAnonimo"),
+                "xp": completo.get("xp", 0),
+                "competencias": [f"{c['nome']} ({c['proficiencia']}%)" for c in (completo.get("competencias") or [])],
+                "trilhasConcluidas": completo.get("trilhasConcluidas") or [],
+                "curriculo": completo.get("curriculo") or {},
+                "perfil": {k: completo.get(k) for k in (
+                    "nome", "email", "telefone", "dataNascimento", "genero", "cep", "logradouro",
+                    "numero", "complemento", "bairro", "municipio", "estado", "disponibilidade",
+                    "areaProfissional", "statusModeracao", "motivoModeracao", "percentualCurriculo")},
                 "consentimentos": [
                     {"finalidade": c["finalidade"], "versao": c["versao"], "aceito": c["aceito"],
                      "dataAceite": c["data_aceite"], "dataRevogacao": c["data_revogacao"]}
@@ -568,7 +582,19 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"erro": "Vaga não encontrada"}, 404)
             if not auth_mock.pode_ver_vaga(quem, vaga):
                 return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
-            ordenados = sorted(TALENTOS, key=calcular_match, reverse=True)
+            # Contas de verdade entram no ranking pelo perfil delas; o nome fica oculto até a entrevista.
+            candidatos = [t for t in TALENTOS]
+            vistos = {t["id"] for t in candidatos}
+            for u in auth_mock.USUARIOS:
+                if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id") not in vistos:
+                    p = perfil_de(u["talento_id"])
+                    candidatos.append({
+                        "id": p["id"], "codigo": p["codigo"], "nome": p["nome"],
+                        "municipio": p["municipio"], "estado": "RS", "xp": p["xp"],
+                        "competencias": p["competencias"], "trilhasIds": p["trilhasIds"],
+                        "ficticio": False,
+                    })
+            ordenados = sorted(candidatos, key=calcular_match, reverse=True)
             # RN-07: nunca devolver nome, foto, genero ou cep no ranking
             return self._send_json([
                 {
@@ -766,12 +792,16 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "codigo": talento["codigo"],
                 "status": "Aguardando agendamento"
             })
+            # Contato real do candidato (nunca inventado): vem do perfil salvo no cadastro.
+            info = perfil_completo(int(body.get("talentoId") or 0)) if body.get("talentoId") else {}
             return self._send_json({
                 "sucesso": True,
                 "vagaId": body.get("vagaId"),
                 "talentoCodigo": talento["codigo"],
                 "nomeCompleto": talento["nome"],
                 "municipio": talento["municipio"],
+                "email": info.get("email") or talento.get("email") or "",
+                "telefone": info.get("telefone") or talento.get("telefone") or "",
                 "mensagem": "Identidade desbloqueada após solicitação de entrevista."
             })
 

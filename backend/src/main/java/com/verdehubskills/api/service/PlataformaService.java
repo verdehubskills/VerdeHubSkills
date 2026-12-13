@@ -204,7 +204,7 @@ public class PlataformaService {
         t.setGenero(limitar(body.genero(), 20));
         t.setDisponibilidade(limitar(body.disponibilidade(), 60));
         t.setAreaProfissional(limitar(body.areaProfissional(), 80));
-        t.setFotoUrl(limitar(body.fotoUrl(), 300));
+        t.setFotoUrl(limitar(body.fotoUrl(), 900000));
         if (body.tituloProfissional() != null) t.setTituloProfissional(limitar(body.tituloProfissional(), 150));
         if (body.resumo() != null) t.setResumo(limitar(body.resumo(), 2000));
         if (body.experiencias() != null) t.setExperiencias(limitar(body.experiencias(), 2000));

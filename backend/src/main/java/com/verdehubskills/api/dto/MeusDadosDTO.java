@@ -17,5 +17,6 @@ public record MeusDadosDTO(
         List<String> competencias,
         List<Integer> trilhasConcluidas,
         CurriculoDTO curriculo,
-        List<Map<String, Object>> consentimentos
+        List<Map<String, Object>> consentimentos,
+        Map<String, Object> perfil
 ) {}

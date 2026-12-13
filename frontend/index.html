@@ -858,7 +858,15 @@
             </select>
           </div>
           <div><label for="cur-area">Área de interesse</label><input id="cur-area" type="text" placeholder="Eficiência energética, dados…" /></div>
-          <div style="grid-column:span 2"><label for="cur-foto">Foto (link da imagem)</label><input id="cur-foto" type="url" placeholder="https://…" /></div>
+          <div style="grid-column:span 2">
+            <label for="cur-foto-arquivo">Foto de perfil</label>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <img id="cur-foto-preview" alt="Prévia da foto" class="hidden" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong)" />
+              <input id="cur-foto-arquivo" type="file" accept="image/png,image/jpeg,image/webp" onchange="escolherFotoPerfil(this)" style="font-size:12px" />
+              <button type="button" class="btn-outline-sm hidden" id="cur-foto-remover" onclick="removerFotoPerfil()">Remover foto</button>
+            </div>
+            <p class="muted-sm" style="margin:6px 0 0">Envie a imagem do seu computador (JPG, PNG ou WEBP, até 2 MB). Ela fica guardada aqui na plataforma — não precisa de link.</p>
+          </div>
         </div>
 
         <h3 style="margin:20px 0 8px;font-size:16px">Currículo</h3>

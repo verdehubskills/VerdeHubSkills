@@ -62,6 +62,8 @@ public class LgpdService {
         List<String> competencias = new ArrayList<>();
         List<Integer> trilhas = new ArrayList<>();
         CurriculoDTO curriculo = null;
+        // O titular vê TUDO o que a plataforma guarda dele (LGPD, art. 18, II).
+        Map<String, Object> perfil = new LinkedHashMap<>();
 
         if (usuario.getTalentoId() != null) {
             Talento t = talentoRepository.findById(usuario.getTalentoId()).orElse(null);
@@ -77,6 +79,22 @@ public class LgpdService {
                         .map(TalentoTrilha::getTrilhaId).toList();
                 curriculo = new CurriculoDTO(t.getTituloProfissional(), t.getResumo(),
                         t.getExperiencias(), t.getFormacao());
+                perfil.put("nome", t.getNomeCompleto());
+                perfil.put("email", t.getEmail());
+                perfil.put("telefone", t.getTelefone());
+                perfil.put("dataNascimento", t.getDataNascimento());
+                perfil.put("genero", t.getGenero());
+                perfil.put("cep", t.getCep());
+                perfil.put("logradouro", t.getLogradouro());
+                perfil.put("numero", t.getNumero());
+                perfil.put("complemento", t.getComplemento());
+                perfil.put("bairro", t.getBairro());
+                perfil.put("municipio", t.getMunicipio());
+                perfil.put("estado", t.getEstado());
+                perfil.put("disponibilidade", t.getDisponibilidade());
+                perfil.put("areaProfissional", t.getAreaProfissional());
+                perfil.put("statusModeracao", t.getStatusModeracao());
+                perfil.put("motivoModeracao", t.getMotivoModeracao());
             }
         }
 
@@ -93,7 +111,7 @@ public class LgpdService {
 
         consentimentoService.auditar(usuario.getId(), "ACESSO_AOS_DADOS", "titular consultou os próprios dados");
         return new MeusDadosDTO(usuario.getEmail(), usuario.getPapel(), nome, municipio, codigo, xp,
-                competencias, trilhas, curriculo, consents);
+                competencias, trilhas, curriculo, consents, perfil);
     }
 
     @Transactional
