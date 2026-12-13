@@ -3,6 +3,16 @@ if (new URLSearchParams(location.search).get("reset") === "1") {
   localStorage.removeItem("vhs-entrevistas");
   localStorage.removeItem("vhs-submissoes");
 }
+// Uma única limpeza de dados antigos de demonstração (entrevistas/entregas salvas no navegador
+// por versões anteriores). Eles apareciam em contas novas como se fossem delas.
+try {
+  if (!localStorage.getItem("vhs-limpo-v2")) {
+    localStorage.removeItem("vhs-entrevistas");
+    localStorage.removeItem("vhs-submissoes");
+    localStorage.setItem("vhs-limpo-v2", "1");
+  }
+} catch (_) {}
+
 function limparDemonstracao() {
   localStorage.removeItem("vhs-entrevistas");
   localStorage.removeItem("vhs-submissoes");
@@ -1101,6 +1111,8 @@ function fazerLogout() {
     apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
   }
   sessaoAtual = null;
+  entrevistas = [];
+  try { localStorage.removeItem("vhs-entrevistas"); } catch (_) {}
   try { sessionStorage.removeItem("vhs_perfil"); } catch (_) {}
   for (const k of Object.keys(PERFIL_PROPRIO)) delete PERFIL_PROPRIO[k];
   const caixaNovo = document.getElementById("boas-vindas-novo");
@@ -1975,9 +1987,11 @@ function renderCandidaturas() {
   if (!el) return;
 
   const ativo = obterTalentoAtivo();
-  // Candidaturas do servidor (as do navegador só servem na demonstração).
-  const minhasCandidaturas = (sessaoAtual && sessaoAtual.role === "talento" && apiOnline && MINHAS_CANDIDATURAS.length)
-    ? MINHAS_CANDIDATURAS.map((c) => ({
+  // Candidaturas do servidor. Logado como talento NADA vem do navegador (era isso que
+  // mostrava vaga de outra conta como "contratada").
+  const logadoTalento = !!(sessaoAtual && sessaoAtual.role === "talento");
+  const minhasCandidaturas = logadoTalento
+    ? (MINHAS_CANDIDATURAS || []).map((c) => ({
         codigo: ativo ? ativo.codigo : "",
         vagaId: c.vagaId,
         vaga: `Vaga ${c.vagaId} · ${c.vaga || ""}`,
@@ -2167,13 +2181,24 @@ function gerarOpcoesDiasFuturos() {
 }
 
 function decidirCandidato(codigo, vaga, aprovado) {
-  const item = entrevistas.find((e) => e.codigo === codigo && e.vaga === vaga);
+  const item = entrevistas.find((e) => e.codigo === codigo && (e.vaga === vaga || String(e.vagaId) === String(vaga)));
   if (!item) return;
   item.status = "Concluída / Contratada";
   item.decisao = aprovado ? "Aprovado" : "Não aprovado";
   salvarEstado();
   renderKanban();
   mostrarToast(aprovado ? `${codigo} aprovado(a) e contratado(a).` : `${codigo} não aprovado(a) nesta vaga.`);
+}
+
+/** Entrevista já marcada? Antes disso o candidato segue anônimo; depois o nome aparece. */
+function entrevistaLiberada(item) {
+  return !!item.agendamento || item.status === "Entrevista Confirmada" || item.status === "Concluída / Contratada";
+}
+
+function nomeVisivelEntrevista(item) {
+  if (!entrevistaLiberada(item)) return "Identidade Protegida";
+  const nome = item.nomeDesbloqueado && item.nomeDesbloqueado !== item.codigo ? item.nomeDesbloqueado : "";
+  return nome ? escaparHtml(nome) : "Candidato(a) — nome não informado no cadastro";
 }
 
 function renderKanban() {
@@ -2207,12 +2232,13 @@ function renderKanban() {
                   return `
               <div class="kanban-card">
                 <span class="kicker-green">${item.codigo}</span>
-                <h4 style="margin:4px 0">${item.nomeDesbloqueado && item.nomeDesbloqueado !== item.codigo ? escaparHtml(item.nomeDesbloqueado) : "Identidade Protegida"}</h4>
+                <h4 style="margin:4px 0">${nomeVisivelEntrevista(item)}</h4>
                 <p class="muted-sm" style="margin:0 0 8px">${item.vaga}</p>
                 <small class="muted">${item.observacao}</small>
                 ${
                   (() => {
-                    if (!item.nomeDesbloqueado) return "";
+                    // Anonimato só vale ANTES da entrevista marcada: depois, nome e contato são do candidato.
+                    if (!entrevistaLiberada(item)) return "";
                     const c = contatoTalento(item.codigo);
                     const linhas = [];
                     if (c.email) linhas.push("📧 " + escaparHtml(c.email));
@@ -2250,8 +2276,8 @@ function renderKanban() {
                 ${
                   titulo === "Entrevista Confirmada"
                     ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-                        <button class="btn-primary-sm" onclick="decidirCandidato('${item.codigo}', '${item.vaga}', true)">Aprovar candidato</button>
-                        <button class="btn-outline-sm" onclick="decidirCandidato('${item.codigo}', '${item.vaga}', false)">Não aprovado</button>
+                        <button class="btn-primary-sm" onclick="decidirCandidato('${item.codigo}', '${item.vagaId || item.vaga}', true)">Aprovar candidato</button>
+                        <button class="btn-outline-sm" onclick="decidirCandidato('${item.codigo}', '${item.vagaId || item.vaga}', false)">Não aprovado</button>
                       </div>`
                     : ""
                 }
@@ -2947,9 +2973,7 @@ async function abrirMeusDados() {
               ? (c.aceito
                   ? `<button class="btn-outline-sm" onclick="decidirMarketing(false)">Recusar novidades</button>`
                   : `<button class="btn-outline-sm" onclick="decidirMarketing(true)">Aceitar novidades</button>`)
-              : (c.aceito
-                  ? `<button class="btn-outline-sm" onclick="revogarConsentimento('${c.finalidade}')">Revogar</button>`
-                  : `<span class="pill-outline">${c.dataRevogacao ? "Revogado" : "Não aceito"}</span>`)}
+              : `<span class="pill-green-soft">aceite obrigatório</span>`}
           </div>
         </div>`;
       })
@@ -3005,8 +3029,10 @@ async function abrirMeusDados() {
       </div>`}
       <h4 style="margin:16px 0 8px">Seus direitos</h4>
       <p class="muted-sm" style="margin:0 0 10px">
-        Você pode acessar, corrigir (pelo currículo), portar e eliminar os seus dados a qualquer momento.
-        O ranking é feito sem nome, foto, gênero ou CEP: o nome só é revelado quando você autoriza uma entrevista.
+        Você pode acessar, corrigir (pelo currículo) e eliminar os seus dados a qualquer momento.
+        O aceite dos Termos de Uso e da Política de Privacidade é condição para ter conta: ele não é
+        revogável — se não quiser mais, exclua a conta (o registro do aceite fica como prova legal).
+        O ranking é feito sem nome, foto, gênero ou CEP: o nome só aparece ao recrutador quando a entrevista é marcada.
       </p>
       <button class="btn-outline-sm" style="border-color:#b91c1c;color:#b91c1c" onclick="abrirExclusaoConta()">Excluir minha conta e meus dados</button>
       <p class="muted-sm" style="margin-top:10px">Encarregado de dados (DPO): dpo@verdehubskills.com.br</p>
@@ -3063,6 +3089,11 @@ async function decidirMarketing(aceito) {
 }
 
 async function revogarConsentimento(finalidade) {
+  // Termos/Política não se revogam (só excluindo a conta). Marketing é a única escolha opcional.
+  if (String(finalidade).toUpperCase() !== "MARKETING") {
+    mostrarToast("Os Termos e a Política de Privacidade são condição para ter conta: para encerrar, exclua a conta em Meus dados.");
+    return;
+  }
   try {
     await apiFetch(`/api/lgpd/consentimentos/${finalidade}/revogar`, { method: "POST" });
     mostrarToast("Consentimento revogado.");
@@ -3181,6 +3212,8 @@ function blocoCandidaturasHTML() {
 async function solicitarEntrevistaCandidatura(codigo, vagaId) {
   const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
   const talento = DATA.talentos.find((x) => x.codigo === codigo) || { codigo };
+  // Nome do candidato (o servidor devolve o nome completo ao liberar a entrevista).
+  let nomeReal = talento.nome || "";
   // Registra no servidor (desbloqueia identidade e contato para o recrutador).
   if (apiOnline) {
     try {
@@ -3192,6 +3225,7 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
       if (resp.ok) {
         const json = await resp.json().catch(() => ({}));
         CONTATOS_REAIS[codigo] = { email: json.email || "", telefone: json.telefone || "" };
+        if (json.nomeCompleto) nomeReal = json.nomeCompleto;
       }
     } catch (_) {}
   }
@@ -3200,7 +3234,7 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
   if (!jaExiste) {
     entrevistas.unshift({
       codigo, vagaId: Number(vagaId),
-      nomeDesbloqueado: (DATA.talentos.find((x) => x.codigo === codigo) || {}).nome || codigo,
+      nomeDesbloqueado: nomeReal || codigo,
       vaga: vaga.titulo || `Vaga ${vagaId}`,
       status: "Aguardando agendamento",
       observacao: "Entrevista solicitada a partir da candidatura."

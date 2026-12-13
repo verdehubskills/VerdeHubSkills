@@ -39,10 +39,21 @@ public class LgpdController {
         return ResponseEntity.ok(Map.of("sucesso", true, "aceito", aceito));
     }
 
+    /**
+     * Revogação: só do consentimento OPCIONAL (marketing). O aceite dos Termos de Uso e da
+     * Política de Privacidade é condição para ter conta e NÃO pode ser revogado — quem não
+     * quer mais esse tratamento exclui a conta (DELETE /api/lgpd/conta).
+     */
     @PostMapping("/consentimentos/{finalidade}/revogar")
     public ResponseEntity<Map<String, Object>> revogar(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                        @PathVariable String finalidade) {
-        lgpdService.revogar(quem, finalidade.toUpperCase());
+        String f = finalidade == null ? "" : finalidade.toUpperCase();
+        if (!"MARKETING".equals(f)) {
+            throw new IllegalArgumentException(
+                    "O aceite dos Termos de Uso e da Política de Privacidade não pode ser revogado: "
+                    + "ele é condição para manter a conta. Para encerrar, exclua a conta em Meus dados.");
+        }
+        lgpdService.revogar(quem, f);
         return ResponseEntity.ok(Map.of("sucesso", true,
                 "mensagem", "Consentimento revogado. O registro com a data fica guardado como prova."));
     }

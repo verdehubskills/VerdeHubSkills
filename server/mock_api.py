@@ -943,6 +943,10 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             if not quem:
                 return
             finalidade = self.path.split("/")[4].upper()
+            # Termos e Política são condição para ter conta: não se revoga (só excluindo a conta).
+            if finalidade != auth_mock.FINALIDADE_MARKETING:
+                return self._send_json({"erro": "O aceite dos Termos de Uso e da Política de Privacidade não pode ser "
+                                                "revogado: ele é condição para manter a conta. Para encerrar, exclua a conta."}, 400)
             auth_mock.revogar_consentimento(quem["usuarioId"], finalidade)
             return self._send_json({"sucesso": True,
                                     "mensagem": "Consentimento revogado. O registro com a data fica guardado como prova."})
