@@ -26,6 +26,9 @@ public class PlataformaService {
     private final ConsentimentoService consentimentoService;
     private final UsuarioRepository usuarioRepository;
 
+    @org.springframework.beans.factory.annotation.Value("${verdehub.uploads:./uploads}")
+    private String uploadDir;
+
     public PlataformaService(
             TalentoRepository talentoRepository,
             TalentoCompetenciaRepository talentoCompetenciaRepository,
@@ -177,6 +180,31 @@ public class PlataformaService {
                 entregas.size(), aprovadas, t.getStatusModeracao(), t.getMotivoModeracao());
     }
 
+    /**
+     * Foto enviada pelo talento: a imagem vai para a pasta de uploads e o banco guarda só a
+     * URL servida por /api/fotos/{id}. Data URL antigo continua aceito e é convertido.
+     */
+    private String salvarFoto(Integer talentoId, String foto) {
+        if (foto == null) return null;
+        String valor = foto.trim();
+        if (valor.isEmpty()) return null;
+        if (!valor.startsWith("data:image/")) return limitar(valor, 900000);
+        int virgula = valor.indexOf(',');
+        if (virgula < 0) return null;
+        String cabecalho = valor.substring(5, valor.indexOf(';'));
+        String extensao = cabecalho.contains("png") ? "png" : cabecalho.contains("webp") ? "webp" : "jpg";
+        try {
+            byte[] bytes = java.util.Base64.getDecoder().decode(valor.substring(virgula + 1));
+            java.nio.file.Path pasta = java.nio.file.Paths.get(uploadDir).toAbsolutePath();
+            java.nio.file.Files.createDirectories(pasta);
+            String nome = "talento-" + talentoId + "." + extensao;
+            java.nio.file.Files.write(pasta.resolve(nome), bytes);
+            return "/api/fotos/" + talentoId + "." + extensao;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static int percentualCurriculo(CurriculoDTO c) {
         String[] campos = {c.tituloProfissional(), c.resumo(), c.experiencias(), c.formacao()};
         int preenchidos = 0;
@@ -204,7 +232,7 @@ public class PlataformaService {
         t.setGenero(limitar(body.genero(), 20));
         t.setDisponibilidade(limitar(body.disponibilidade(), 60));
         t.setAreaProfissional(limitar(body.areaProfissional(), 80));
-        t.setFotoUrl(limitar(body.fotoUrl(), 900000));
+        t.setFotoUrl(salvarFoto(t.getId(), body.fotoUrl()));
         if (body.tituloProfissional() != null) t.setTituloProfissional(limitar(body.tituloProfissional(), 150));
         if (body.resumo() != null) t.setResumo(limitar(body.resumo(), 2000));
         if (body.experiencias() != null) t.setExperiencias(limitar(body.experiencias(), 2000));

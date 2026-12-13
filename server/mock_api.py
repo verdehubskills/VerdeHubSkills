@@ -119,6 +119,25 @@ def perfil_completo(talento_id):
     }
 
 
+def salvar_foto(talento_id, valor):
+    """Foto enviada pelo talento: grava o arquivo em uploads/ e devolve a URL servida."""
+    if not valor:
+        return ""
+    if not valor.startswith("data:image/"):
+        return valor[:300]
+    import base64
+    cabecalho, _, dados = valor.partition(",")
+    ext = "png" if "png" in cabecalho else "webp" if "webp" in cabecalho else "jpg"
+    pasta = ROOT / "uploads"
+    pasta.mkdir(exist_ok=True)
+    nome = f"talento-{talento_id}.{ext}"
+    try:
+        (pasta / nome).write_bytes(base64.b64decode(dados))
+    except Exception:
+        return ""
+    return "/api/fotos/" + nome
+
+
 def salvar_perfil(talento_id, body):
     p = PERFIS.setdefault(talento_id, {})
     dados = dict(p.get("dados") or {})
@@ -130,7 +149,10 @@ def salvar_perfil(talento_id, body):
         dados["municipio"] = body["municipio"].strip()[:100]
     for campo in CAMPOS_PERFIL:
         if campo in body:
-            dados[campo] = (body.get(campo) or "").strip()[:LIMITES[campo]]
+            if campo == "fotoUrl":
+                dados[campo] = salvar_foto(talento_id, body.get(campo) or "")
+            else:
+                dados[campo] = (body.get(campo) or "").strip()[:LIMITES[campo]]
     p["dados"] = dados
     cur = dict(p.get("curriculo") or {})
     for campo in ("tituloProfissional", "resumo", "experiencias", "formacao"):
@@ -490,6 +512,22 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+
+        # Foto de perfil: a imagem guardada é servida como arquivo, não como JSON.
+        if parsed.path.startswith("/api/fotos/"):
+            arquivo = parsed.path.rsplit("/", 1)[-1]
+            caminho = ROOT / "uploads" / arquivo
+            if not caminho.exists():
+                return self._send_json({"erro": "Sem foto"}, 404)
+            mime = "image/png" if arquivo.endswith(".png") else "image/webp" if arquivo.endswith(".webp") else "image/jpeg"
+            raw = caminho.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Cache-Control", "public, max-age=60")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            return self.wfile.write(raw)
+
         query = urllib.parse.parse_qs(parsed.query)
 
         if parsed.path in ("/actuator/health", "/api/health"):
@@ -616,7 +654,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id") not in vistos:
                     p = perfil_de(u["talento_id"])
                     candidatos.append({
-                        "id": p["id"], "codigo": p["codigo"], "nome": p["nome"],
+                        "id": p["id"], "codigo": p["codigo"], "nome": "",
                         "municipio": p["municipio"], "estado": "RS", "xp": p["xp"],
                         "competencias": p["competencias"], "trilhasIds": p["trilhasIds"],
                         "ficticio": False,
@@ -626,6 +664,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self._send_json([
                 {
                     "posicao": idx + 1,
+                    "talentoId": t["id"],
                     "codigo": t["codigo"],
                     "municipio": t["municipio"],
                     "xp": t["xp"],
@@ -669,6 +708,15 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                              "codigo": p["codigoAnonimo"] or resp["codigo"], "estado": p["estado"],
                              "fotoUrl": p["fotoUrl"], "email": p["email"] or resp["email"]})
             return self._send_json(resp, 201)
+
+        if self.path == "/api/lgpd/consentimentos/marketing":
+            quem = self._exigir()
+            if not quem:
+                return
+            aceito = body.get("aceito") is True
+            auth_mock.registrar_consentimento(quem["usuarioId"], auth_mock.FINALIDADE_MARKETING, aceito=aceito)
+            auth_mock.auditar(quem["usuarioId"], "ESCOLHA_MARKETING", "aceito" if aceito else "recusado")
+            return self._send_json({"sucesso": True, "aceito": aceito})
 
         if self.path == "/api/auth/trocar-senha":
             quem = self._exigir()

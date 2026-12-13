@@ -30,6 +30,15 @@ public class LgpdController {
     }
 
     /** Revogação de consentimento (ex.: MARKETING). O consentimento dos termos fica registrado. */
+    /** Registra a escolha de receber novidades (aceitar) ou não (recusar) — LGPD: vontade explícita. */
+    @PostMapping("/consentimentos/marketing")
+    public ResponseEntity<Map<String, Object>> decidirMarketing(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                                @RequestBody Map<String, Object> body) {
+        boolean aceito = Boolean.parseBoolean(String.valueOf(body.getOrDefault("aceito", "false")));
+        lgpdService.registrarEscolhaMarketing(quem, aceito);
+        return ResponseEntity.ok(Map.of("sucesso", true, "aceito", aceito));
+    }
+
     @PostMapping("/consentimentos/{finalidade}/revogar")
     public ResponseEntity<Map<String, Object>> revogar(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                        @PathVariable String finalidade) {

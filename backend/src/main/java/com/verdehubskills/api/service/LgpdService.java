@@ -114,6 +114,12 @@ public class LgpdService {
                 competencias, trilhas, curriculo, consents, perfil);
     }
 
+    /** O titular aceita ou recusa as comunicações de marketing (registro com versão e data). */
+    @Transactional
+    public void registrarEscolhaMarketing(UsuarioAutenticado quem, boolean aceito) {
+        consentimentoService.registrar(quem.usuarioId(), Consentimento.FINALIDADE_MARKETING, null, aceito);
+    }
+
     @Transactional
     public void revogar(UsuarioAutenticado quem, String finalidade) {
         consentimentoService.revogar(quem.usuarioId(), finalidade);

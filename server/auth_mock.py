@@ -53,9 +53,9 @@ def agora():
     return datetime.now(timezone.utc).isoformat()
 
 
-def registrar_consentimento(usuario_id, finalidade):
+def registrar_consentimento(usuario_id, finalidade, aceito=True):
     CONSENTIMENTOS.append({"usuario_id": usuario_id, "finalidade": finalidade,
-                           "versao": VERSAO_DOCUMENTOS, "aceito": True,
+                           "versao": VERSAO_DOCUMENTOS, "aceito": bool(aceito),
                            "data_aceite": agora(), "data_revogacao": None})
 
 
@@ -182,8 +182,8 @@ def cadastrar_talento(body, proximo_codigo):
     }
     USUARIOS.append(usuario)
     registrar_consentimento(usuario["id"], FINALIDADE_TERMOS)
-    if body.get("aceiteMarketing") is True:
-        registrar_consentimento(usuario["id"], FINALIDADE_MARKETING)
+    # Escolha registrada sempre: aceitou ou recusou as novidades (LGPD: vontade explícita).
+    registrar_consentimento(usuario["id"], FINALIDADE_MARKETING, aceito=body.get("aceiteMarketing") is True)
     auditar(usuario["id"], "CADASTRO", "conta de talento criada; consentimento versao " + VERSAO_DOCUMENTOS)
     return usuario, None
 

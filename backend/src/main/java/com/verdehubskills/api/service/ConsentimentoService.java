@@ -35,14 +35,21 @@ public class ConsentimentoService {
 
     @Transactional
     public void registrar(Integer usuarioId, String finalidade, String ip) {
+        registrar(usuarioId, finalidade, ip, true);
+    }
+
+    /** Registra a escolha do titular: aceito = true ou recusado = false. */
+    @Transactional
+    public void registrar(Integer usuarioId, String finalidade, String ip, boolean aceito) {
         Consentimento c = new Consentimento();
         c.setUsuarioId(usuarioId);
         c.setFinalidade(finalidade);
         c.setVersaoDocumento(VERSAO_DOCUMENTOS);
-        c.setAceito(Boolean.TRUE);
+        c.setAceito(aceito);
         c.setDataAceite(OffsetDateTime.now());
         c.setIpOrigem(ip);
         consentimentoRepository.save(c);
+        auditar(usuarioId, aceito ? "CONSENTIMENTO_REGISTRADO" : "CONSENTIMENTO_RECUSADO", finalidade);
     }
 
     @Transactional

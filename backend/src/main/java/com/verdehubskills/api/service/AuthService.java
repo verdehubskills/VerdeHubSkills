@@ -110,9 +110,9 @@ public class AuthService {
 
         // LGPD: o consentimento é registrado ANTES de a conta valer, com versão do documento.
         consentimentoService.registrar(usuario.getId(), Consentimento.FINALIDADE_TERMOS, null);
-        if (Boolean.TRUE.equals(req.aceiteMarketing())) {
-            consentimentoService.registrar(usuario.getId(), Consentimento.FINALIDADE_MARKETING, null);
-        }
+        // A escolha de novidades é registrada sempre: aceitou ou recusou (vontade explícita).
+        consentimentoService.registrar(usuario.getId(), Consentimento.FINALIDADE_MARKETING, null,
+                Boolean.TRUE.equals(req.aceiteMarketing()));
         consentimentoService.auditar(usuario.getId(), "CADASTRO",
                 "conta de talento criada; consentimento versão " + ConsentimentoService.VERSAO_DOCUMENTOS);
 

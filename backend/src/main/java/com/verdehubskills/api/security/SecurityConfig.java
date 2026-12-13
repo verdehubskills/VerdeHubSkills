@@ -55,6 +55,7 @@ public class SecurityConfig {
                 // público: front estático, saúde, login, cadastro de talento e documentos legais
                 .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/data/**", "/favicon.ico").permitAll()
                 .requestMatchers("/privacidade.html", "/termos.html", "/documentos/**").permitAll()
+                .requestMatchers("/api/fotos/**").permitAll()
                 .requestMatchers("/actuator/health", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
                 // administração: só ADMIN

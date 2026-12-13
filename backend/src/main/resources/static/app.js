@@ -702,6 +702,22 @@ function perfilDoTalentoLogado() {
 }
 
 /** Traz do servidor o perfil da conta logada (competências, XP) e mescla no seed local. */
+/** Põe a foto do perfil no avatar da barra de cima (e tira quando não há foto). */
+function aplicarFotoNoAvatar() {
+  const avatar = document.getElementById("header-avatar");
+  if (!avatar) return;
+  const foto = (PERFIL_PROPRIO && PERFIL_PROPRIO.fotoUrl) || (sessaoAtual && sessaoAtual.fotoUrl) || "";
+  if (foto) {
+    avatar.textContent = "";
+    avatar.style.backgroundImage = `url("${foto}")`;
+    avatar.style.backgroundSize = "cover";
+    avatar.style.backgroundPosition = "center";
+  } else {
+    avatar.style.backgroundImage = "";
+    avatar.textContent = (sessaoAtual && sessaoAtual.role === "recrutador") ? "R" : (sessaoAtual && sessaoAtual.role === "admin") ? "A" : "T";
+  }
+}
+
 async function carregarPerfilDoTalentoLogado() {
   if (!sessaoAtual || sessaoAtual.role !== "talento") return;
   Object.assign(PERFIL_PROPRIO, {
@@ -720,6 +736,7 @@ async function carregarPerfilDoTalentoLogado() {
     if (!resp.ok) return;
     const p = await resp.json();
     try { sessionStorage.setItem("vhs_perfil", JSON.stringify(p)); } catch (_) {}
+    aplicarFotoNoAvatar();
     Object.assign(PERFIL_PROPRIO, {
       codigo: p.codigo || PERFIL_PROPRIO.codigo,
       nome: p.nome || PERFIL_PROPRIO.nome,
@@ -823,17 +840,7 @@ function aplicarEstadoSessaoNaUI() {
     if (btnLogin) btnLogin.classList.add("hidden");
     if (btnCadastro) btnCadastro.classList.add("hidden");
     if (badge) badge.classList.remove("hidden");
-    if (avatar) {
-      if (PERFIL_PROPRIO.fotoUrl) {
-        avatar.textContent = "";
-        avatar.style.backgroundImage = `url("${PERFIL_PROPRIO.fotoUrl}")`;
-        avatar.style.backgroundSize = "cover";
-        avatar.style.backgroundPosition = "center";
-      } else {
-        avatar.textContent = "T";
-        avatar.style.backgroundImage = "";
-      }
-    }
+    if (avatar) aplicarFotoNoAvatar();
     const nomeCompleto = (sessaoAtual && sessaoAtual.nome) || (ativo && ativo.nome) || "Talento";
     if (nome) {
       nome.textContent = primeiroNome(nomeCompleto);
@@ -1188,6 +1195,34 @@ async function inicializar() {
 
   renderTudo();
   carregarSessaoSalva();
+  carregarRankingDaApi();
+}
+
+/** Recrutador/admin: o ranking vem da API (inclui as contas de verdade cadastradas). */
+async function carregarRankingDaApi() {
+  if (!sessaoAtual || !apiOnline) return;
+  if (sessaoAtual.role !== "recrutador" && sessaoAtual.role !== "admin") return;
+  try {
+    const resp = await apiFetch("/api/ranking?vaga=" + vagaRankingId);
+    if (!resp.ok) return;
+    const lista = await resp.json();
+    if (!Array.isArray(lista)) return;
+    lista.forEach((r) => {
+      const existente = DATA.talentos.find((t) => t.codigo === r.codigo);
+      const item = {
+        id: existente ? existente.id : (r.talentoId || existente?.id || 0),
+        codigo: r.codigo, municipio: r.municipio, xp: r.xp,
+        estado: existente?.estado || "RS",
+        competencias: existente?.competencias || [],
+        trilhasIds: existente?.trilhasIds || [],
+        ficticio: existente ? existente.ficticio !== false : false,
+        match: r.match
+      };
+      if (existente) Object.assign(existente, item);
+      else DATA.talentos.push(item);
+    });
+    renderTudo();
+  } catch (_) {}
 }
 
 function fmtPct(val) {
@@ -1229,13 +1264,18 @@ function aderenciaVaga(talento, vaga) {
  */
 function talentosDemonstracao() {
   const ficticios = DATA.talentos.filter((t) => t.ficticio === true || t.ficticio === undefined);
-  const temContaReal = !!(sessaoAtual && sessaoAtual.role === "talento");
-  if (temContaReal) return [];
+  // Só o TALENTO logado não vê a base fictícia. Recrutador e admin veem (é o volume da triagem).
+  if (sessaoAtual && sessaoAtual.role === "talento") return [];
   return ficticios;
 }
 
+/** Talentos reais (contas cadastradas no site) que vieram da API. */
+function talentosReais() {
+  return DATA.talentos.filter((t) => t.ficticio === false && !t.anonimizado);
+}
+
 function obterRankingOrdenado() {
-  return talentosDemonstracao()
+  return talentosDemonstracao().concat(talentosReais())
     .map((t) => ({ ...t, match: calcularMatch(t) }))
     .sort((a, b) => b.match - a.match || (b.trilhasConcluidas || 0) - (a.trilhasConcluidas || 0));
 }
@@ -1349,7 +1389,7 @@ function renderTudo() {
   if (kpiVagas) kpiVagas.textContent = String(DATA.vagas.length);
 
   const recTotal = document.getElementById("rec-total-talentos");
-  if (recTotal) recTotal.textContent = String(baseVisivel.length);
+  if (recTotal) recTotal.textContent = String(baseVisivel.length + talentosReais().length);
 
   const funilRanq = document.getElementById("funil-ranq");
   if (funilRanq) funilRanq.textContent = String(baseVisivel.length);
@@ -2160,6 +2200,17 @@ async function criarRecrutadorAdmin(event) {
   }
 }
 
+/** Abre a foto em tamanho grande, sem sair da plataforma. */
+function verFotoModal(nome) {
+  const foto = window.__fotoModeracao || "";
+  if (!foto) {
+    mostrarToast("Esta foto não pôde ser carregada.");
+    return;
+  }
+  abrirModal(`<h3 style="margin:0 0 10px">${escaparHtml(nome || "Foto do perfil")}</h3>
+    <img src="${escaparHtml(foto)}" alt="Foto do perfil" style="width:100%;max-width:420px;border-radius:12px;border:1px solid var(--border-strong)" />`);
+}
+
 /** Admin conclui a eliminação que o titular pediu (a conta fica listada até aqui). */
 async function eliminarContaAdmin(usuarioId) {
   if (!window.confirm("Eliminar esta conta definitivamente? Os dados anonimizados serão apagados.")) return;
@@ -2243,7 +2294,7 @@ async function carregarModeracaoAdmin() {
               <button class="btn-primary-sm" onclick="moderarPerfil(${p.id}, 'APROVADO')">Aprovar</button>
               <button class="btn-outline-sm" onclick="bloquearPerfil(${p.id})">Bloquear</button>
               <button class="btn-outline-sm" onclick="verPerfilModeracao(${p.id})">Ver perfil completo</button>
-              ${p.fotoUrl ? `<a class="btn-outline-sm" href="${escaparHtml(p.fotoUrl)}" target="_blank" rel="noopener">Ver foto</a>` : ""}
+              ${p.fotoUrl ? `<button type="button" class="btn-outline-sm" onclick="verFotoModal('${escaparHtml(p.nome || "")}')">Ver foto</button>` : ""}
             </div>
           </div>
         </div>
@@ -2260,6 +2311,7 @@ async function verPerfilModeracao(talentoId) {
     const resp = await apiFetch(`/api/moderacao/perfis/${talentoId}`);
     if (!resp.ok) throw new Error("Não foi possível abrir o perfil.");
     const p = await resp.json();
+    window.__fotoModeracao = p.fotoUrl || "";
     const cur = p.curriculo || {};
     const linha = (rotulo, valor) =>
       `<div style="display:flex;gap:8px;padding:3px 0"><span class="muted-sm" style="min-width:150px">${rotulo}</span><span>${escaparHtml(valor || "—")}</span></div>`;
@@ -2423,30 +2475,35 @@ async function buscarCep(valor) {
 
 /** Lê a imagem escolhida no computador e guarda como foto do perfil (sem site externo). */
 function escolherFotoPerfil(input) {
-  const arquivo = (input && input.files && input.files[0]) || document.getElementById("cur-foto-arquivo")?.files?.[0];
+  const campo = input || document.getElementById("cur-foto-arquivo");
+  const arquivo = campo && campo.files && campo.files[0];
   if (!arquivo) {
-    mostrarToast("Nenhum arquivo selecionado. Clique em Escolher arquivo e selecione a imagem.");
+    mostrarToast("Nenhum arquivo escolhido. Clique em Escolher arquivo e selecione a imagem.");
     return;
   }
-  if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) {
-    mostrarToast("Envie uma imagem JPG, PNG ou WEBP.");
-    input.value = "";
+  const nome = (arquivo.name || "").toLowerCase();
+  const tipoOk = /^image\/(png|jpe?g|webp)$/.test(arquivo.type || "") || /\.(png|jpe?g|webp)$/.test(nome);
+  if (!tipoOk) {
+    mostrarToast("Formato não aceito: " + (arquivo.name || "arquivo") + ". Use JPG, PNG ou WEBP.");
+    if (campo) campo.value = "";
     return;
   }
   if (arquivo.size > 2 * 1024 * 1024) {
-    mostrarToast("A imagem precisa ter até 2 MB.");
-    input.value = "";
+    const mb = (arquivo.size / (1024 * 1024)).toFixed(1).replace(".", ",");
+    mostrarToast("A imagem tem " + mb + " MB e o limite é 2 MB. Escolha uma imagem menor.");
+    if (campo) campo.value = "";
     return;
   }
   const leitor = new FileReader();
+  leitor.onerror = () => mostrarToast("Não foi possível ler o arquivo. Tente outra imagem.");
   leitor.onload = () => {
     const img = new Image();
+    img.onerror = () => mostrarToast("Este arquivo não é uma imagem válida.");
     img.onload = () => {
-      // Reduz para 512px no maior lado: cabe no perfil sem pesar no banco.
       const lado = Math.min(1, 512 / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * lado);
-      canvas.height = Math.round(img.height * lado);
+      canvas.width = Math.max(1, Math.round(img.width * lado));
+      canvas.height = Math.max(1, Math.round(img.height * lado));
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       fotoPerfilEscolhida = canvas.toDataURL("image/jpeg", 0.85);
       const preview = document.getElementById("cur-foto-preview");
@@ -2456,9 +2513,8 @@ function escolherFotoPerfil(input) {
       }
       const btnRemover = document.getElementById("cur-foto-remover");
       if (btnRemover) btnRemover.classList.remove("hidden");
-      mostrarToast("Foto pronta. Clique em salvar para guardar no perfil.");
+      mostrarToast("Foto pronta (" + canvas.width + "x" + canvas.height + "). Salve para guardar no perfil.");
     };
-    img.onerror = () => mostrarToast("Não foi possível ler esta imagem.");
     img.src = leitor.result;
   };
   leitor.readAsDataURL(arquivo);
@@ -2520,6 +2576,7 @@ async function salvarCurriculo(event) {
       } catch (_) {}
     }
     fecharModalCurriculo();
+    aplicarFotoNoAvatar();
     aplicarEstadoSessaoNaUI();
     atualizarPainelNovoTalento();
     mostrarToast("Perfil salvo na sua conta.");
@@ -2586,6 +2643,7 @@ async function abrirMeusDados() {
   corpo.innerHTML = '<p class="muted-sm">Carregando os seus dados…</p>';
   try {
     const d = await apiFetch("/api/lgpd/meus-dados");
+    const temMarketing = (d.consentimentos || []).some((c) => c.finalidade === "MARKETING");
     const cons = (d.consentimentos || [])
       .map(
         (c) => `
@@ -2595,7 +2653,9 @@ async function abrirMeusDados() {
               <strong>${rotuloFinalidade(c.finalidade)}</strong><br>
               <span class="muted-sm">Versão ${c.versao} · aceito em ${c.dataAceite ? new Date(c.dataAceite).toLocaleString("pt-BR") : "-"}${c.dataRevogacao ? " · revogado em " + new Date(c.dataRevogacao).toLocaleString("pt-BR") : ""}</span>
             </div>
-            ${c.aceito ? `<button class="btn-outline-sm" onclick="revogarConsentimento('${c.finalidade}')">Revogar</button>` : '<span class="pill-outline">Revogado</span>'}
+            ${c.aceito
+              ? `<button class="btn-outline-sm" onclick="revogarConsentimento('${c.finalidade}')">Revogar</button>`
+              : `<span class="pill-outline">${c.dataRevogacao ? "Revogado" : "Não aceito"}</span>`}
           </div>
         </div>`
       )
@@ -2633,6 +2693,19 @@ async function abrirMeusDados() {
       })()}
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
       ${cons || '<p class="muted-sm">Nenhum consentimento registrado.</p>'}
+      ${temMarketing ? "" : `
+      <div class="drawer-box" style="padding:10px;margin-bottom:8px">
+        <div class="card-top-row">
+          <div>
+            <strong>Comunicações e novidades por e-mail</strong><br>
+            <span class="muted-sm">Você ainda não fez essa escolha.</span>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn-outline-sm" onclick="decidirMarketing(true)">Aceitar</button>
+            <button class="btn-outline-sm" onclick="decidirMarketing(false)">Recusar</button>
+          </div>
+        </div>
+      </div>`}
       <h4 style="margin:16px 0 8px">Seus direitos</h4>
       <p class="muted-sm" style="margin:0 0 10px">
         Você pode acessar, corrigir (pelo currículo), portar e eliminar os seus dados a qualquer momento.
@@ -2642,13 +2715,29 @@ async function abrirMeusDados() {
       <p class="muted-sm" style="margin-top:10px">Encarregado de dados (DPO): dpo@verdehubskills.com.br</p>
     `;
   } catch (e) {
-    corpo.innerHTML = `<p class="muted-sm">${escaparHtml(e.message || "Não foi possível carregar os seus dados agora.")}</p>`;
+    corpo.innerHTML = `<p class="muted-sm">${escaparHtml(e.message || "Não foi possível carregar os seus dados agora.")}</p>
+      <button class="btn-outline-sm" onclick="abrirMeusDados()">Tentar de novo</button>`;
   }
 }
 
 function fecharMeusDados() {
   const modal = document.getElementById("lgpd-modal");
   if (modal) modal.classList.add("hidden");
+}
+
+/** Registra a escolha de novidades feita depois do cadastro (aceitar ou recusar). */
+async function decidirMarketing(aceito) {
+  try {
+    const resp = await apiFetch("/api/lgpd/consentimentos/marketing", {
+      method: "POST",
+      body: JSON.stringify({ aceito })
+    });
+    if (!resp.ok) throw new Error("Não foi possível registrar sua escolha.");
+    mostrarToast(aceito ? "Você vai receber as novidades." : "Escolha registrada: sem novidades por e-mail.");
+    abrirMeusDados();
+  } catch (e) {
+    mostrarToast(e.message);
+  }
 }
 
 async function revogarConsentimento(finalidade) {

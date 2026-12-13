@@ -157,12 +157,15 @@ html[data-theme="light"] .logo span {
   flex-wrap: nowrap;
   min-width: 0;
   gap: 2px;
-  overflow: hidden;
+  flex-shrink: 1;
 }
 
 .mainnav button {
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-muted);
@@ -254,7 +257,8 @@ html[data-theme="light"] .mainnav button.ativo {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-width: 96px;
+  flex-shrink: 1;
+  max-width: 140px;
   flex: 0 1 auto;
   overflow: hidden;
   line-height: 1.15;
@@ -1773,7 +1777,7 @@ tr.top-row td {
 /* Barra de cima em telas médias: some o texto secundário e o nome continua inteiro */
 @media (max-width: 1400px) {
   .profile-meta span { display: none; }
-  .profile-meta { max-width: 80px; }
+  .profile-meta { max-width: 110px; }
 }
 @media (max-width: 1240px) {
   .topbar-actions #btn-tema { display: none; }
