@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=36" />
+  <link rel="stylesheet" href="styles.css?v=37" />
 </head>
 <body>
   <a href="#main" class="skip-link">Pular para o conteúdo</a>
@@ -144,7 +144,32 @@
                 <span class="widget-kicker">MAPA HOLOGRÁFICO · TEMPO REAL</span>
                 <span class="holo-live-badge">● ATIVO</span>
               </div>
-              <div class="radar-wrap hero-radar-wrap" id="radar-hero-holo"></div>
+              <div class="radar-fixo">
+                <svg viewBox="0 0 240 220" role="img" aria-label="Mapa de competências fixo com cinco eixos: comunicação, eficiência energética, organização, resolução de problemas e análise de dados">
+                  <polygon class="radar-grade" points="120,18 216,88 179,200 61,200 24,88" />
+                  <polygon class="radar-grade" points="120,47 189,97 163,178 77,178 51,97" />
+                  <polygon class="radar-grade" points="120,75 162,106 147,155 93,155 78,106" />
+                  <polygon class="radar-grade" points="120,103 135,114 128,133 112,133 105,114" />
+                  <line class="radar-eixo" x1="120" y1="110" x2="120" y2="18" />
+                  <line class="radar-eixo" x1="120" y1="110" x2="216" y2="88" />
+                  <line class="radar-eixo" x1="120" y1="110" x2="179" y2="200" />
+                  <line class="radar-eixo" x1="120" y1="110" x2="61" y2="200" />
+                  <line class="radar-eixo" x1="120" y1="110" x2="24" y2="88" />
+                  <polygon class="radar-area" points="120,34 194,93 165,180 76,190 44,99" />
+                  <g class="radar-pontos">
+                    <circle cx="120" cy="34" r="3.4" /><circle cx="194" cy="93" r="3.4" />
+                    <circle cx="165" cy="180" r="3.4" /><circle cx="76" cy="190" r="3.4" />
+                    <circle cx="44" cy="99" r="3.4" />
+                  </g>
+                  <g class="radar-rotulos">
+                    <text x="120" y="12" text-anchor="middle">Comunicação</text>
+                    <text x="222" y="86" text-anchor="end">Eficiência energética</text>
+                    <text x="184" y="212" text-anchor="end">Organização</text>
+                    <text x="56" y="212" text-anchor="start">Resolução de problemas</text>
+                    <text x="18" y="86" text-anchor="start">Análise de dados</text>
+                  </g>
+                </svg>
+              </div>
               <div class="holo-frame-footer">
                 <span>01 Aprenda</span>
                 <span class="holo-sep">→</span>
@@ -664,8 +689,8 @@
         <div class="surface-card" style="margin-top:16px" id="candidaturas-recebidas-card">
           <div class="card-top-row">
             <div>
-              <h3>Candidaturas às suas vagas</h3>
-              <p class="muted-sm">Quem se candidatou de verdade, vaga por vaga. Triagem às cegas: aparece o código, nunca o nome.</p>
+              <h3>Candidaturas recebidas</h3>
+              <p class="muted-sm">Todo talento que se candidatou a uma vaga. Triagem às cegas: aparece o código, nunca o nome.</p>
             </div>
             <button class="btn-outline-sm" onclick="carregarCandidaturasRecebidas()">Atualizar</button>
           </div>
@@ -1099,7 +1124,7 @@
     </div>
   </footer>
 
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
 
   <footer class="rodape-legal">
     <span>© VerdeHubSkills</span>

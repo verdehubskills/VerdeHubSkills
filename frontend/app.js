@@ -716,10 +716,12 @@ function alternarMenuMobile() {
 function aplicarFotoNoAvatar() {
   const avatar = document.getElementById("header-avatar");
   if (!avatar) return;
-  // Admin e recrutador não têm foto de perfil: o avatar é a inicial do papel.
-  if (sessaoAtual && sessaoAtual.role !== "talento") {
+  // Admin e recrutador NUNCA herdam a foto de um talento: o avatar é só a inicial do papel.
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
     avatar.style.backgroundImage = "";
-    avatar.textContent = sessaoAtual.role === "admin" ? "A" : "R";
+    avatar.style.backgroundSize = "";
+    avatar.style.backgroundPosition = "";
+    avatar.textContent = sessaoAtual && sessaoAtual.role === "admin" ? "A" : sessaoAtual && sessaoAtual.role === "recrutador" ? "R" : "";
     return;
   }
   const foto = (PERFIL_PROPRIO && PERFIL_PROPRIO.fotoUrl) || (sessaoAtual && sessaoAtual.fotoUrl) || "";
@@ -1233,6 +1235,7 @@ async function inicializar() {
   carregarRankingDaApi();
   carregarEstatisticas();
   carregarMinhasCandidaturas();
+  carregarCandidaturasRecebidas();
 }
 
 /** Contagens reais da plataforma (talentos, vagas e trilhas) para os KPIs da tela inicial. */
@@ -1275,7 +1278,8 @@ async function carregarRankingDaApi() {
         competencias: existente?.competencias || [],
         trilhasIds: existente?.trilhasIds || [],
         ficticio: existente ? existente.ficticio !== false : false,
-        match: r.match
+        match: r.match,
+        candidatou: !!r.candidatou
       };
       if (existente) Object.assign(existente, item);
       else DATA.talentos.push(item);
@@ -1336,7 +1340,10 @@ function talentosReais() {
 function obterRankingOrdenado() {
   return talentosDemonstracao().concat(talentosReais())
     .map((t) => ({ ...t, match: calcularMatch(t) }))
-    .sort((a, b) => b.match - a.match || (b.trilhasConcluidas || 0) - (a.trilhasConcluidas || 0));
+    // Quem se candidatou à vaga vem antes: é a triagem de verdade. Depois, maior Skill Match.
+    .sort((a, b) => Number(!!b.candidatou) - Number(!!a.candidatou)
+      || b.match - a.match
+      || (b.trilhasConcluidas || 0) - (a.trilhasConcluidas || 0));
 }
 
 function obterTalentoAtivo() {
@@ -1453,8 +1460,8 @@ function renderTudo() {
   const funilRanq = document.getElementById("funil-ranq");
   if (funilRanq) funilRanq.textContent = String(baseVisivel.length);
 
-  const rHero = document.getElementById("radar-hero-holo");
-  if (rHero) rHero.innerHTML = rank[0] ? radarSVG(rank[0], true) : "";
+  // O radar da tela inicial é fixo no HTML (não depende de dado nenhum):
+  // o JS nunca escreve nele, assim ele não quebra ao trocar de conta.
 
   const rl = document.getElementById("radar-landing");
   if (rl) rl.innerHTML = rank[0] ? radarSVG(rank[0]) : "";
@@ -1986,6 +1993,13 @@ function renderRanking() {
     lista = lista.filter((t) => t.municipio.toLowerCase().includes(cidadeFiltro.toLowerCase()));
   }
 
+  // Candidatos de verdade (com candidatura registrada) sempre entram no que é exibido,
+  // senão o recrutador vê "0 de 103" e a pessoa que se candidatou não aparece.
+  const comTexto = (itens) => {
+    const candidatosReais = itens.filter((t) => t.ficticio === false || t.candidatou);
+    return candidatosReais.length ? candidatosReais.concat(itens.filter((t) => !candidatosReais.includes(t))) : itens;
+  };
+
   const montarTabela = (itens, limite) => `
     <table>
       <thead>
@@ -2001,7 +2015,7 @@ function renderRanking() {
         </tr>
       </thead>
       <tbody>
-        ${itens
+        ${comTexto(itens)
           .slice(0, limite)
           .map(
             (t, idx) => `
@@ -2026,7 +2040,7 @@ function renderRanking() {
       </tbody>
     </table>
     <p class="muted-sm" style="margin-top:12px">
-      Triagem às cegas: o recrutador vê só código, cidade, XP, trilhas e Skill Match. Exibindo ${Math.min(limite, itens.length)} de ${itens.length} talentos.
+      Triagem às cegas: o recrutador vê só código, cidade, XP, trilhas e Skill Match. Exibindo ${Math.min(limite, itens.length)} de ${itens.length} talentos (candidatos de verdade sempre visíveis).
     </p>
   `;
 
@@ -2034,7 +2048,7 @@ function renderRanking() {
   if (resumoEl) resumoEl.innerHTML = montarTabela(lista, 5);
 
   const completoEl = document.getElementById("ranking");
-  if (completoEl) completoEl.innerHTML = montarTabela(lista, Math.max(20, Math.min(25, lista.length)));
+  if (completoEl) completoEl.innerHTML = montarTabela(lista, Math.max(25, Math.min(30, lista.length)));
 }
 
 async function solicitarEntrevista(codigo, talentoId = 0) {
@@ -3143,16 +3157,18 @@ let CANDIDATURAS_RECEBIDAS = [];
 async function carregarCandidaturasRecebidas() {
   const alvo = document.getElementById("candidaturas-recebidas");
   if (!alvo) return;
-  if (!sessaoAtual || sessaoAtual.role !== "recrutador" || !apiOnline) {
-    alvo.innerHTML = '<p class="muted-sm">Entre como recrutador para ver as candidaturas das suas vagas.</p>';
+  if (!sessaoAtual || (sessaoAtual.role !== "recrutador" && sessaoAtual.role !== "admin") || !apiOnline) {
+    alvo.innerHTML = '<p class="muted-sm">Entre como recrutador (ou admin) para ver as candidaturas recebidas.</p>';
     return;
   }
   try {
     const resp = await apiFetch("/api/vagas");
     if (!resp.ok) throw new Error("vagas");
     const vagas = await resp.json();
+    // Admin vê todas; recrutador vê as suas (vaga sem dono definido conta como sua).
     const minhas = (Array.isArray(vagas) ? vagas : []).filter(
-      (v) => !sessaoAtual.recrutadorId || v.recrutadorId == null || String(v.recrutadorId) === String(sessaoAtual.recrutadorId)
+      (v) => sessaoAtual.role === "admin" || !sessaoAtual.recrutadorId || v.recrutadorId == null
+        || String(v.recrutadorId) === String(sessaoAtual.recrutadorId)
     );
     const blocos = [];
     for (const v of minhas) {
@@ -3197,12 +3213,45 @@ function verCandidatosDaVaga(vagaId) {
   renderRanking();
 }
 
+/** Mesmo conteúdo do cartão "Candidaturas recebidas", exibido dentro da aba Entregas. */
+async function carregarCandidaturasRecebidasNaVisao() {
+  const alvo = document.getElementById("candidaturas-recrutador-visao");
+  if (!alvo || !sessaoAtual || !apiOnline) return;
+  if (sessaoAtual.role !== "recrutador" && sessaoAtual.role !== "admin") return;
+  try {
+    const resp = await apiFetch("/api/vagas");
+    if (!resp.ok) return;
+    const vagas = await resp.json();
+    const linhas = [];
+    for (const v of Array.isArray(vagas) ? vagas : []) {
+      const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
+      if (!r.ok) continue;
+      const lista = await r.json();
+      if (!Array.isArray(lista)) continue;
+      lista.forEach((c) => linhas.push({ ...c, vaga: v }));
+    }
+    if (!linhas.length) {
+      alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda.</p>';
+      return;
+    }
+    alvo.innerHTML = linhas.map((c) => `
+      <div class="drawer-box" style="padding:10px 12px;margin-bottom:8px">
+        <div class="card-top-row">
+          <strong style="font-family:'JetBrains Mono',monospace">${escaparHtml(c.codigo)}</strong>
+          <span class="pill-outline">${c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status)}</span>
+        </div>
+        <p class="muted-sm" style="margin:4px 0 0">${escaparHtml(c.vaga.titulo)} · ${escaparHtml(c.municipio || "")} · ${c.xp || 0} XP</p>
+      </div>`).join("");
+  } catch (_) {}
+}
+
 function renderEntregasRecrutador() {
   carregarCandidaturasRecebidas();
   const el = document.getElementById("entregas-recrutador");
   const visao = document.getElementById("candidaturas-recrutador-visao");
   if (visao) {
     visao.innerHTML = blocoCandidaturasHTML() || `<p class="muted-sm">Nenhuma candidatura em triagem ainda.</p>`;
+    carregarCandidaturasRecebidasNaVisao();
   }
   if (!el) return;
   el.innerHTML =
