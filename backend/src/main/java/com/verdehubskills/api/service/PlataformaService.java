@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -238,9 +239,26 @@ public class PlataformaService {
         if (body.experiencias() != null) t.setExperiencias(limitar(body.experiencias(), 2000));
         if (body.formacao() != null) t.setFormacao(limitar(body.formacao(), 2000));
         // Perfil editado volta para a fila de conferência do admin.
-        if (!"BLOQUEADO".equalsIgnoreCase(t.getStatusModeracao())) t.setStatusModeracao("PENDENTE");
+        // Editar o próprio perfil não derruba a aprovação: moderação é decisão do admin.
         talentoRepository.save(t);
         return perfilCompleto(talentoId);
+    }
+
+    /** Entregas do próprio talento: usadas nas notificações (aprovada / em análise). */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> minhasEntregas(UsuarioAutenticado quem) {
+        if (quem == null || quem.talentoId() == null) return List.of();
+        return submissaoDesafioRepository.findByTalentoId(quem.talentoId()).stream()
+                .map(s -> {
+                    Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("id", s.getId());
+                    m.put("desafio", s.getDesafio() != null ? s.getDesafio().getTitulo() : "");
+                    m.put("status", s.getStatus());
+                    m.put("xpGanho", Boolean.TRUE.equals(s.getXpCreditado()) ? 25 : 0);
+                    m.put("data", s.getDataSubmissao() != null ? s.getDataSubmissao().toString() : "");
+                    return m;
+                })
+                .toList();
     }
 
     /** Moderação: o admin confere conteúdo ofensivo e foto indevida antes de liberar o perfil. */

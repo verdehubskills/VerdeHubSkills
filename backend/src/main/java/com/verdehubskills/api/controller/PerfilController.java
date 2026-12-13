@@ -1,6 +1,7 @@
 package com.verdehubskills.api.controller;
 
 import com.verdehubskills.api.dto.MeuPerfilRequestDTO;
+import com.verdehubskills.api.exception.AcessoNegadoException;
 import com.verdehubskills.api.dto.PerfilCompletoDTO;
 import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
 import com.verdehubskills.api.service.PlataformaService;
@@ -23,14 +24,23 @@ public class PerfilController {
         this.plataformaService = plataformaService;
     }
 
+    /** O ADMIN só consulta: não altera dados de candidato. */
+    private static void exigirTalento(UsuarioAutenticado quem) {
+        if (quem == null || !"TALENTO".equals(quem.papel())) {
+            throw new AcessoNegadoException("Só o próprio talento edita o perfil de candidato.");
+        }
+    }
+
     @GetMapping
     public ResponseEntity<PerfilCompletoDTO> ver(@AuthenticationPrincipal UsuarioAutenticado quem) {
+        exigirTalento(quem);
         return ResponseEntity.ok(plataformaService.perfilCompleto(quem.talentoId()));
     }
 
     @PatchMapping
     public ResponseEntity<PerfilCompletoDTO> salvar(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                     @RequestBody MeuPerfilRequestDTO body) {
+        exigirTalento(quem);
         return ResponseEntity.ok(plataformaService.salvarPerfilCompleto(quem.talentoId(), body));
     }
 }

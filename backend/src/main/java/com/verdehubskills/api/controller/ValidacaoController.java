@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -23,6 +24,14 @@ public class ValidacaoController {
 
     public ValidacaoController(PlataformaService plataformaService) {
         this.plataformaService = plataformaService;
+    }
+
+    /** Entregas do próprio talento: alimenta as notificações (aprovada / em análise). */
+    @PreAuthorize("hasAnyRole('TALENTO','ADMIN')")
+    @GetMapping("/minhas-entregas")
+    public ResponseEntity<List<Map<String, Object>>> minhasEntregas(
+            @AuthenticationPrincipal UsuarioAutenticado quem) {
+        return ResponseEntity.ok(plataformaService.minhasEntregas(quem));
     }
 
     @PostMapping("/submissoes/{id}/aprovar")

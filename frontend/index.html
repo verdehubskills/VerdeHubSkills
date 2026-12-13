@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=31" />
+  <link rel="stylesheet" href="styles.css?v=32" />
 </head>
 <body>
   <div class="ambient-glow glow-top-right" aria-hidden="true"></div>
@@ -37,6 +37,7 @@
       </nav>
 
       <div class="topbar-actions">
+        <button id="btn-menu-mobile" class="btn-header" onclick="alternarMenuMobile()" aria-label="Abrir menu" style="display:none">☰</button>
         <button class="icon-btn" title="Notificações" onclick="toggleNotif()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
@@ -60,8 +61,8 @@
         <div class="profile-switcher hidden" id="user-session-badge" title="Sessão autenticada">
           <div class="avatar-circle" id="header-avatar">T</div>
           <div class="profile-meta">
-            <strong id="header-nome" title="">TALENTO-#087</strong>
-            <span id="header-sub">Perfil Talento</span>
+            <strong id="header-nome" title="">Andrey</strong>
+            <span id="header-sub">TALENTO-#087</span>
           </div>
           <span class="online-pulse" title="Sessão ativa"></span>
           <button class="btn-outline-sm btn-header" onclick="abrirMeusDados()" title="Seus dados, consentimentos e exclusão (LGPD)">Meus dados</button>
@@ -1060,7 +1061,7 @@
     </div>
   </footer>
 
-  <script src="app.js?v=31"></script>
+  <script src="app.js?v=32"></script>
 
   <footer class="rodape-legal">
     <span>© VerdeHubSkills</span>

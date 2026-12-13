@@ -703,9 +703,22 @@ function perfilDoTalentoLogado() {
 
 /** Traz do servidor o perfil da conta logada (competências, XP) e mescla no seed local. */
 /** Põe a foto do perfil no avatar da barra de cima (e tira quando não há foto). */
+/** Celular: abre/fecha a navegação da barra de cima. */
+function alternarMenuMobile() {
+  const nav = document.getElementById("nav-principal");
+  if (!nav) return;
+  nav.classList.toggle("nav-mobile-aberta");
+}
+
 function aplicarFotoNoAvatar() {
   const avatar = document.getElementById("header-avatar");
   if (!avatar) return;
+  // Admin e recrutador não têm foto de perfil: o avatar é a inicial do papel.
+  if (sessaoAtual && sessaoAtual.role !== "talento") {
+    avatar.style.backgroundImage = "";
+    avatar.textContent = sessaoAtual.role === "admin" ? "A" : "R";
+    return;
+  }
   const foto = (PERFIL_PROPRIO && PERFIL_PROPRIO.fotoUrl) || (sessaoAtual && sessaoAtual.fotoUrl) || "";
   if (foto) {
     avatar.textContent = "";
@@ -847,8 +860,8 @@ function aplicarEstadoSessaoNaUI() {
       nome.title = nomeCompleto + ((ativo && ativo.codigo) ? " · " + ativo.codigo : "");
     }
     if (sub) {
-      const cidade = (sessaoAtual && sessaoAtual.municipio) || (ativo && ativo.municipio) || "";
-      sub.textContent = ((ativo && ativo.codigo) || "Talento") + (cidade ? " · " + cidade : "");
+      // Só o código: a cidade tirava espaço dos nomes das páginas na barra.
+      sub.textContent = (ativo && ativo.codigo) || "Talento";
     }
   } else if (role === "recrutador") {
     if (btnLogin) btnLogin.classList.add("hidden");
@@ -1109,8 +1122,7 @@ function mudarEstadoTalento(novoEstado) {
   if (novoEstado !== "TODOS" && ativo) {
     ativo.estado = novoEstado;
     ativo.municipio = CIDADES_POR_ESTADO[novoEstado][0];
-    const headerSub = document.getElementById("header-sub");
-    if (headerSub) headerSub.textContent = `Talento · ${ativo.municipio}, ${ativo.estado}`;
+
   }
   popularSeletorTalentosPorEstado(novoEstado);
   renderTudo();
@@ -2143,13 +2155,16 @@ async function carregarUsuariosAdmin() {
         : (u.exclusaoSolicitada
             ? `<button class="btn-outline-sm" style="border-color:#b91c1c;color:#f87171" onclick="eliminarContaAdmin(${u.id})">Eliminar definitivamente</button>`
             : `<button class="btn-outline-sm" onclick="alternarAtivoUsuario(${u.id}, ${u.ativo ? "false" : "true"})">${u.ativo ? "Desativar" : "Ativar"}</button>`);
+      const olho = u.talentoId
+        ? `<button class="btn-outline-sm" title="Ver perfil completo" onclick="verPerfilModeracao(${u.talentoId})">👁</button> `
+        : "";
       return `<tr>
         <td><strong>${escaparHtml(u.nomeExibicao || u.email)}</strong><br><span class="muted-sm">${escaparHtml(u.email)}</span></td>
         <td>${escaparHtml(u.papel)}${u.empresa ? '<br><span class="muted-sm">' + escaparHtml(u.empresa) + "</span>" : ""}</td>
         <td>${u.telefone || u.emailContato ? escaparHtml(u.telefone || "") + (u.telefone && u.emailContato ? "<br>" : "") + '<span class="muted-sm">' + escaparHtml(u.emailContato || "") + "</span>" : '<span class="muted-sm">—</span>'}</td>
         <td>${u.exclusaoSolicitada ? '<span class="pill-outline" style="border-color:#b91c1c;color:#f87171">exclusão pedida</span>' : u.ativo ? '<span class="pill-green-soft">ativo</span>' : '<span class="muted-sm">inativo</span>'}</td>
         <td>${u.trocarSenha ? "senha temporária" : "—"}</td>
-        <td>${acao}</td>
+        <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${olho}${acao}</div></td>
       </tr>`;
     }).join("");
   } catch (e) {
@@ -2706,7 +2721,8 @@ async function abrirMeusDados() {
   corpo.innerHTML = '<p class="muted-sm">Carregando os seus dados…</p>';
   try {
     const d = await apiFetch("/api/lgpd/meus-dados");
-    const temMarketing = (d.consentimentos || []).some((c) => c.finalidade === "MARKETING");
+    const consentimentoMarketing = (d.consentimentos || []).find((c) => c.finalidade === "MARKETING");
+    const marketingAceito = !!(consentimentoMarketing && consentimentoMarketing.aceito);
     const cons = (d.consentimentos || [])
       .map(
         (c) => `
@@ -2731,9 +2747,13 @@ async function abrirMeusDados() {
       </div>
       <h4 style="margin:4px 0 8px">Dados do meu perfil</h4>
       ${(() => {
-        const p = d.perfil || {};
+        const local = perfilLocalDoTalento();
+        const p = Object.assign({}, local, d.perfil || {});
+        Object.keys(p).forEach((k) => { if (!p[k]) delete p[k]; });
+        const doServidor = d.perfil || {};
         const linha = linhaDado;
-        const cur = d.curriculo || {};
+        const cur = Object.assign({}, (local.curriculo || {}), d.curriculo || {});
+        Object.keys(cur).forEach((k) => { if (!cur[k]) delete cur[k]; });
         return `
         <div class="drawer-box" style="padding:12px;margin-bottom:12px">
           ${linha("Nome", p.nome || d.nome)}
@@ -2756,19 +2776,20 @@ async function abrirMeusDados() {
       })()}
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
       ${cons || '<p class="muted-sm">Nenhum consentimento registrado.</p>'}
-      ${temMarketing ? "" : `
       <div class="drawer-box" style="padding:10px;margin-bottom:8px">
         <div class="card-top-row">
           <div>
             <strong>Comunicações e novidades por e-mail</strong><br>
-            <span class="muted-sm">Você ainda não fez essa escolha.</span>
+            <span class="muted-sm">${consentimentoMarketing
+              ? (marketingAceito ? "Você aceitou receber novidades." : "Você recusou as novidades por e-mail.")
+              : "Você ainda não fez essa escolha."}</span>
           </div>
-          <div style="display:flex;gap:6px">
-            <button class="btn-outline-sm" onclick="decidirMarketing(true)">Aceitar</button>
-            <button class="btn-outline-sm" onclick="decidirMarketing(false)">Recusar</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn-outline-sm" onclick="decidirMarketing(true)" ${marketingAceito ? "disabled" : ""}>Aceitar</button>
+            <button class="btn-outline-sm" onclick="decidirMarketing(false)" ${consentimentoMarketing && !marketingAceito ? "disabled" : ""}>Recusar</button>
           </div>
         </div>
-      </div>`}
+      </div>
       <h4 style="margin:16px 0 8px">Seus direitos</h4>
       <p class="muted-sm" style="margin:0 0 10px">
         Você pode acessar, corrigir (pelo currículo), portar e eliminar os seus dados a qualquer momento.
@@ -3023,8 +3044,52 @@ function toggleTheme() {
   if (btn) btn.textContent = proximo === "dark" ? "Tema claro" : "Modo escuro";
 }
 
-function toggleNotif() {
-  mostrarToast("2 notificações: Desafio 101 aprovado (+25 XP) · Triagem às cegas ativa na Vaga 10.");
+async function toggleNotif() {
+  const area = document.getElementById("toast-area");
+  const itens = await montarNotificacoes();
+  if (!itens.length) {
+    mostrarToast("Nenhuma novidade agora.");
+    return;
+  }
+  if (!area) return;
+  area.innerHTML = `
+    <div class="toast-banner" style="max-width:380px">
+      <strong style="display:block;margin-bottom:8px">Notificações</strong>
+      ${itens.map((n) => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid rgba(148,163,184,.18)">
+        <span>${n.icone || "•"}</span><span style="flex:1">${escaparHtml(n.texto)}</span>
+      </div>`).join("")}
+      <button class="btn-outline-sm" style="margin-top:10px" onclick="document.getElementById('toast-area').innerHTML=''">Fechar</button>
+    </div>`;
+}
+
+/** Notificações de verdade: vêm das entregas do talento (ou da fila do admin). */
+async function montarNotificacoes() {
+  const itens = [];
+  if (!sessaoAtual || !apiOnline) return itens;
+  try {
+    if (sessaoAtual.role === "talento") {
+      const resp = await apiFetch("/api/validacao/minhas-entregas");
+      if (resp.ok) {
+        const entregas = await resp.json();
+        (Array.isArray(entregas) ? entregas : []).forEach((s) => {
+          if (s.status === "APROVADO") {
+            itens.push({ icone: "✅", texto: `Desafio aprovado${s.desafio ? ": " + s.desafio : ""}${s.xpGanho ? " (+" + s.xpGanho + " XP)" : ""}.` });
+          } else if (s.status === "PENDENTE") {
+            itens.push({ icone: "⏳", texto: `Entrega em análise${s.desafio ? ": " + s.desafio : ""}.` });
+          }
+        });
+      }
+    } else if (sessaoAtual.role === "admin") {
+      const resp = await apiFetch("/api/admin/usuarios");
+      if (resp.ok) {
+        const usuarios = await resp.json();
+        (Array.isArray(usuarios) ? usuarios : []).forEach((u) => {
+          if (u.exclusaoSolicitada) itens.push({ icone: "🗑", texto: `Exclusão pedida por ${u.email}: conclua em Usuários.` });
+        });
+      }
+    }
+  } catch (_) {}
+  return itens.slice(0, 8);
 }
 
 function mostrarToast(texto) {

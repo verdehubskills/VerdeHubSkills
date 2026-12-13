@@ -145,6 +145,10 @@ def salvar_perfil(talento_id, body):
         dados["nome"] = body["nome"].strip()[:150]
     if body.get("email"):
         dados["email"] = body["email"].strip()[:150]
+    # A conta manda: e-mail e nome de exibição saem do usuário, não de um perfil paralelo.
+    usuario = next((u for u in auth_mock.USUARIOS if u.get("talento_id") == talento_id), None) or {}
+    if usuario.get("email"):
+        dados["email"] = usuario["email"]
     if body.get("municipio"):
         dados["municipio"] = body["municipio"].strip()[:100]
     for campo in CAMPOS_PERFIL:
@@ -159,8 +163,7 @@ def salvar_perfil(talento_id, body):
         if campo in body:
             cur[campo] = (body.get(campo) or "").strip()[:2000]
     p["curriculo"] = cur
-    if p.get("statusModeracao") != "BLOQUEADO":
-        p["statusModeracao"] = "PENDENTE"
+    # Editar o próprio perfil não derruba a aprovação: quem decide moderação é o admin.
     return perfil_completo(talento_id)
 
 def creditar_xp(submissao, proficiencia=None):
@@ -530,6 +533,19 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
 
         query = urllib.parse.parse_qs(parsed.query)
 
+        if self.path == "/api/validacao/minhas-entregas":
+            quem = self._exigir()
+            if not quem:
+                return
+            tid = quem.get("talentoId")
+            minhas = [s for s in SUBMISSOES if s.get("talento_id") == tid]
+            desafios = {d["id"]: d.get("titulo", "") for d in DESAFIOS}
+            return self._send_json([
+                {"id": s["id"], "desafio": desafios.get(s.get("desafio_id"), ""), "status": s["status"],
+                 "xpGanho": 25 if s.get("xp_creditado") else 0, "data": s.get("data") or ""}
+                for s in minhas
+            ])
+
         if parsed.path in ("/actuator/health", "/api/health"):
             return self._send_json({"status": "UP"})
 
@@ -681,6 +697,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
+        parsed = urllib.parse.urlparse(self.path)
 
         if self.path == "/api/auth/login":
             email = (body.get("email") or "").strip().lower()
@@ -709,7 +726,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                              "fotoUrl": p["fotoUrl"], "email": p["email"] or resp["email"]})
             return self._send_json(resp, 201)
 
-        if self.path == "/api/lgpd/consentimentos/marketing":
+        if parsed.path == "/api/lgpd/consentimentos/marketing":
             quem = self._exigir()
             if not quem:
                 return

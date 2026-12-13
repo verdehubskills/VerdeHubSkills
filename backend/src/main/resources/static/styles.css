@@ -1857,3 +1857,36 @@ img { max-width: 100%; height: auto; }
   .card-top-row .btn-outline-sm { width: auto; }
   .profile-meta { max-width: 90px; }
 }
+
+/* ============================================================
+   CELULAR: menu em ☰ e conteúdo em coluna única
+   ============================================================ */
+@media (max-width: 900px) {
+  #btn-menu-mobile { display: inline-flex !important; }
+  .mainnav {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 12px;
+    left: 12px;
+    z-index: 60;
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--surface, #0d1520);
+    border: 1px solid var(--border-strong, #1f3b34);
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  }
+  .mainnav.nav-mobile-aberta { display: flex; }
+  .mainnav button { width: 100%; text-align: left; padding: 10px 12px; font-size: 14px; }
+  .topbar { position: relative; }
+  .profile-meta { max-width: 130px; }
+  .profile-meta strong { font-size: 13px; }
+  .profile-meta span { font-size: 11px; }
+  /* tabelas e cards nunca estouram */
+  .rtab-bar, .rtabs, .tabs { overflow-x: auto; flex-wrap: nowrap; }
+  .kpi-4-grid, .grid-2, .grid-3, .form-grid-2 { grid-template-columns: 1fr !important; }
+  section.view-section { padding: 0 !important; }
+  .card-top-row .btn-outline-sm { width: auto; }
+}

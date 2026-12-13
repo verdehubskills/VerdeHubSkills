@@ -54,6 +54,9 @@ def agora():
 
 
 def registrar_consentimento(usuario_id, finalidade, aceito=True):
+    # Uma escolha por finalidade: registrar de novo substitui a anterior (sem duplicar a linha).
+    CONSENTIMENTOS[:] = [c for c in CONSENTIMENTOS
+                         if not (c["usuario_id"] == usuario_id and c["finalidade"] == finalidade)]
     CONSENTIMENTOS.append({"usuario_id": usuario_id, "finalidade": finalidade,
                            "versao": VERSAO_DOCUMENTOS, "aceito": bool(aceito),
                            "data_aceite": agora(), "data_revogacao": None})
