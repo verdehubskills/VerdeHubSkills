@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface TalentoCompetenciaRepository extends JpaRepository<TalentoCompetencia, Integer> {
     List<TalentoCompetencia> findByTalentoId(Integer talentoId);
+    void deleteByTalentoId(Integer talentoId);
 }

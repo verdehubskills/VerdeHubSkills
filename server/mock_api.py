@@ -36,6 +36,14 @@ PERFIS = {}        # talento_id -> {"xp": int, "competencias": [...], "trilhas":
 SUBMISSOES = []    # {id, talento_id, desafio_id, url, resumo, status, xp_creditado, data}
 
 
+def eliminado(talento_id):
+    """Talento eliminado definitivamente pelo admin: não volta em ranking nem em listas."""
+    try:
+        return talento_id in DELETADOS
+    except NameError:
+        return False
+
+
 def conta_de(talento_id):
     """True quando o id pertence a uma conta de verdade (cadastrada pelo site)."""
     return any(u.get("talento_id") == talento_id for u in auth_mock.USUARIOS)
@@ -117,6 +125,10 @@ def perfil_completo(talento_id):
         "statusModeracao": extra.get("statusModeracao") or "PENDENTE",
         "motivoModeracao": extra.get("motivoModeracao") or "",
     }
+
+
+# Talentos eliminados de vez: o perfil não pode ser recriado pela visualização do admin.
+DELETADOS = set()
 
 
 def salvar_foto(talento_id, valor):
@@ -408,7 +420,14 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                               "admin concluiu a exclusao do usuario " + str(uid))
             auth_mock.USUARIOS.remove(alvo)
             if tid:
+                # Eliminação definitiva: sai o perfil, as trilhas, as competências e as entregas.
                 PERFIS.pop(tid, None)
+                DELETADOS.add(tid)
+                SUBMISSOES[:] = [x for x in SUBMISSOES if x.get("talento_id") != tid]
+                try:
+                    CONTATOS_REAIS.pop(tid, None)
+                except NameError:
+                    pass
             return self._send_json({"sucesso": True, "mensagem": "Conta eliminada definitivamente."})
 
         if self.path.startswith("/api/moderacao/perfis/"):
@@ -597,6 +616,14 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             return self._send_json(perfil_completo(quem["talentoId"]))
 
+        if parsed.path == "/api/estatisticas":
+            reais = [u for u in auth_mock.USUARIOS
+                     if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id")
+                     and u.get("ativo", True) and not u.get("exclusao_solicitada")]
+            return self._send_json({"talentos": len(TALENTOS) + len(reais),
+                                    "ficticios": len(TALENTOS), "reais": len(reais),
+                                    "vagas": len(VAGAS), "trilhas": len(TRILHAS)})
+
         if parsed.path == "/api/moderacao/perfis":
             quem = self._exigir([auth_mock.PAPEL_ADMIN])
             if not quem:
@@ -664,10 +691,11 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             if not auth_mock.pode_ver_vaga(quem, vaga):
                 return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
             # Contas de verdade entram no ranking pelo perfil delas; o nome fica oculto até a entrevista.
-            candidatos = [t for t in TALENTOS]
+            candidatos = [t for t in TALENTOS if not eliminado(t["id"])]
             vistos = {t["id"] for t in candidatos}
             for u in auth_mock.USUARIOS:
-                if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id") not in vistos:
+                if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id") not in vistos \
+                        and not eliminado(u.get("talento_id")):
                     p = perfil_de(u["talento_id"])
                     candidatos.append({
                         "id": p["id"], "codigo": p["codigo"], "nome": "",

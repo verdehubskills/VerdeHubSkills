@@ -9,6 +9,9 @@ import com.verdehubskills.api.model.Recrutador;
 import com.verdehubskills.api.model.Talento;
 import com.verdehubskills.api.model.Usuario;
 import com.verdehubskills.api.repository.RecrutadorRepository;
+import com.verdehubskills.api.repository.SubmissaoDesafioRepository;
+import com.verdehubskills.api.repository.TalentoCompetenciaRepository;
+import com.verdehubskills.api.repository.TalentoTrilhaRepository;
 import com.verdehubskills.api.repository.TalentoRepository;
 import com.verdehubskills.api.repository.UsuarioRepository;
 import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
@@ -42,19 +45,28 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final ConsentimentoService consentimentoService;
+    private final TalentoTrilhaRepository talentoTrilhaRepository;
+    private final TalentoCompetenciaRepository talentoCompetenciaRepository;
+    private final SubmissaoDesafioRepository submissaoDesafioRepository;
 
     public AuthService(UsuarioRepository usuarioRepository,
                        TalentoRepository talentoRepository,
                        RecrutadorRepository recrutadorRepository,
                        PasswordEncoder passwordEncoder,
                        TokenService tokenService,
-                       ConsentimentoService consentimentoService) {
+                       ConsentimentoService consentimentoService,
+                       TalentoTrilhaRepository talentoTrilhaRepository,
+                       TalentoCompetenciaRepository talentoCompetenciaRepository,
+                       SubmissaoDesafioRepository submissaoDesafioRepository) {
         this.usuarioRepository = usuarioRepository;
         this.talentoRepository = talentoRepository;
         this.recrutadorRepository = recrutadorRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.consentimentoService = consentimentoService;
+        this.talentoTrilhaRepository = talentoTrilhaRepository;
+        this.talentoCompetenciaRepository = talentoCompetenciaRepository;
+        this.submissaoDesafioRepository = submissaoDesafioRepository;
     }
 
     // ---------------------------------------------------------------- login
@@ -209,7 +221,14 @@ public class AuthService {
         }
         Integer talentoId = alvo.getTalentoId();
         usuarioRepository.delete(alvo);
-        if (talentoId != null) talentoRepository.deleteById(talentoId);
+        if (talentoId != null) {
+            // Eliminação definitiva: saem também as trilhas, competências e entregas do talento.
+            talentoTrilhaRepository.deleteByTalentoId(talentoId);
+            talentoCompetenciaRepository.deleteByTalentoId(talentoId);
+            submissaoDesafioRepository.findByTalentoId(talentoId)
+                    .forEach(submissaoDesafioRepository::delete);
+            talentoRepository.deleteById(talentoId);
+        }
     }
 
     // ------------------------------------------------------ troca de senha

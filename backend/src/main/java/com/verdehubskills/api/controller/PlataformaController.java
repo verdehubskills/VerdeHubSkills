@@ -42,6 +42,12 @@ public class PlataformaController {
         return ResponseEntity.ok(plataformaService.buscarPerfilTalento(id));
     }
 
+    /** Números da plataforma para a tela inicial: contas reais + base de demonstração. */
+    @GetMapping("/estatisticas")
+    public ResponseEntity<java.util.Map<String, Object>> estatisticas() {
+        return ResponseEntity.ok(plataformaService.estatisticas());
+    }
+
     @GetMapping("/vagas")
     public ResponseEntity<List<VagaDTO>> listarVagas() {
         return ResponseEntity.ok(plataformaService.listarVagas());

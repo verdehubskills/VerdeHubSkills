@@ -24,6 +24,7 @@ public class PlataformaService {
     private final RecrutadorRepository recrutadorRepository;
     private final SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository;
     private final TalentoTrilhaRepository talentoTrilhaRepository;
+    private final com.verdehubskills.api.repository.TrilhaRepository trilhaRepository;
     private final ConsentimentoService consentimentoService;
     private final UsuarioRepository usuarioRepository;
 
@@ -40,6 +41,7 @@ public class PlataformaService {
             RecrutadorRepository recrutadorRepository,
             SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository,
             TalentoTrilhaRepository talentoTrilhaRepository,
+            com.verdehubskills.api.repository.TrilhaRepository trilhaRepository,
             ConsentimentoService consentimentoService,
             UsuarioRepository usuarioRepository
     ) {
@@ -52,6 +54,7 @@ public class PlataformaService {
         this.recrutadorRepository = recrutadorRepository;
         this.solicitacaoEntrevistaRepository = solicitacaoEntrevistaRepository;
         this.talentoTrilhaRepository = talentoTrilhaRepository;
+        this.trilhaRepository = trilhaRepository;
         this.consentimentoService = consentimentoService;
         this.usuarioRepository = usuarioRepository;
     }
@@ -314,6 +317,22 @@ public class PlataformaService {
         if (valor == null) return null;
         String limpo = valor.trim();
         return limpo.length() > max ? limpo.substring(0, max) : limpo;
+    }
+
+    /** Contagem pública: talentos (contas reais ativas + demonstração), vagas e trilhas. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> estatisticas() {
+        long reais = usuarioRepository.findByPapelAndTalentoIdIsNotNull(Usuario.PAPEL_TALENTO).stream()
+                .filter(u -> Boolean.TRUE.equals(u.getAtivo()))
+                .filter(u -> !Boolean.TRUE.equals(u.getExclusaoSolicitada()))
+                .count();
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("reais", reais);
+        m.put("vagas", vagaRepository.count());
+        m.put("trilhas", trilhaRepository.count());
+        m.put("talentos", reais + 100); // 100 perfis de demonstração
+        m.put("ficticios", 100);
+        return m;
     }
 
     public List<VagaDTO> listarVagas() {

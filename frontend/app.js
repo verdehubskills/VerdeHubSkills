@@ -1136,6 +1136,7 @@ function mudarEstadoTalento(novoEstado) {
 
 let desafioSelecionadoId = 102;
 let vagaRankingId = 10;
+let ESTATISTICAS = { talentos: 0, vagas: 0, trilhas: 0 };
 
 let entrevistas = JSON.parse(localStorage.getItem("vhs-entrevistas") || "[]");
 function salvarEstado() {
@@ -1208,6 +1209,29 @@ async function inicializar() {
   renderTudo();
   carregarSessaoSalva();
   carregarRankingDaApi();
+  carregarEstatisticas();
+}
+
+/** Contagens reais da plataforma (talentos, vagas e trilhas) para os KPIs da tela inicial. */
+async function carregarEstatisticas() {
+  if (!apiOnline) return;
+  try {
+    const resp = await fetch(API + "/api/estatisticas");
+    if (!resp.ok) return;
+    const d = await resp.json();
+    ESTATISTICAS = d;
+    const set = (id, valor) => { const el = document.getElementById(id); if (el && valor != null) el.textContent = String(valor); };
+    set("rec-total-talentos", d.talentos);
+    set("stat-talentos", d.talentos);
+    set("stat-vagas", d.vagas);
+    set("stat-trilhas", d.trilhas);
+    const auditoria = document.getElementById("auditoria-vies");
+    if (auditoria && d.talentos) {
+      auditoria.textContent = `${d.talentos} talentos avaliados sem nome, foto, gênero e CEP. `
+        + "Nome desbloqueado apenas após solicitação de entrevista. Ranking ordenado por Skill Match "
+        + "e trilhas concluídas, sem alteração após desbloqueio.";
+    }
+  } catch (_) {}
 }
 
 /** Recrutador/admin: o ranking vem da API (inclui as contas de verdade cadastradas). */
