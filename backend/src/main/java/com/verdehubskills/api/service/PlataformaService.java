@@ -384,8 +384,13 @@ public class PlataformaService {
             List<TalentoCompetencia> comps = talentoCompetenciaRepository.findByTalentoId(talento.getId());
             double match = comps.stream().mapToInt(TalentoCompetencia::getProficiencia).average().orElse(0.0);
             boolean candidatou = candidaturaRepository.existsByTalentoIdAndVagaId(talento.getId(), vagaId);
+            List<CompetenciaDTO> competencias = comps.stream()
+                    .map(c -> new CompetenciaDTO(c.getId(), c.getNomeCompetencia(), c.getCategoria(),
+                            c.getProficiencia()))
+                    .toList();
             ranking.add(new RankingItemDTO(0, talento.getCodigoAnonimo(), talento.getMunicipio(),
-                    talento.getNivelXp(), Math.round(match * 10.0) / 10.0, talento.getId(), candidatou));
+                    talento.getNivelXp(), Math.round(match * 10.0) / 10.0, talento.getId(), candidatou,
+                    0.0, competencias, competencias.size(), null));
         }
         // Quem se candidatou à vaga vem primeiro: é a triagem real.
         ranking.sort(Comparator.comparing(RankingItemDTO::candidatou).reversed()
@@ -394,7 +399,8 @@ public class PlataformaService {
         for (int i = 0; i < ranking.size(); i++) {
             RankingItemDTO item = ranking.get(i);
             finalRanking.add(new RankingItemDTO(i + 1, item.codigo(), item.municipio(), item.xp(),
-                    item.match(), item.talentoId(), item.candidatou()));
+                    item.match(), item.talentoId(), item.candidatou(), item.aderencia(),
+                    item.competencias(), item.trilhasConcluidas(), item.ia()));
         }
         return finalRanking;
     }
@@ -446,7 +452,7 @@ public class PlataformaService {
                 salva.getUrlEntrega(),
                 salva.getStatus(),
                 salva.getDataSubmissao(),
-                "Entrega recebida. O XP só entra no seu perfil depois da validação do mentor.",
+                "Entrega recebida. O XP entra no seu perfil depois da validação.",
                 0,
                 talento.getNivelXp(),
                 null

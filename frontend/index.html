@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=44" />
+  <link rel="stylesheet" href="styles.css?v=46" />
 </head>
 <body>
   <a href="#main" class="skip-link">Pular para o conteúdo</a>
@@ -128,7 +128,7 @@
                 <span class="ai-spark">✦</span>
                 <div>
                   <strong>IA Validado por Gemini</strong>
-                  <span>Pré-validação + mentor confirma</span>
+                  <span>Pré-validação pelos critérios</span>
                 </div>
               </div>
             </div>
@@ -312,7 +312,7 @@
         <div class="surface-card">
           <span class="pill-blue-soft">02 · COMPROVE</span>
           <h3 style="margin-top:12px">Micro-desafios com validação</h3>
-          <p class="muted">Envie sua entrega prática com URL. A entrega é pré-validada por IA pelos critérios do desafio e confirmada pelo mentor. Competência comprovada soma XP.</p>
+          <p class="muted">Envie sua entrega prática com URL. A entrega é pré-validada pelos critérios do desafio; competência comprovada soma XP.</p>
         </div>
         <div class="surface-card">
           <span class="pill-green-soft">03 · CONECTE</span>
@@ -510,17 +510,41 @@
           </div>
 
           <div class="section-sub-row">
-            <h3>Trilhas disponíveis (14) — as que combinam com seu perfil vêm primeiro</h3>
+            <h3>Trilhas em andamento</h3>
+            <span class="muted-sm" id="trilhas-andamento-count">0</span>
+          </div>
+          <div class="desafios-grid-2" id="trilhas-andamento"></div>
+
+          <div class="section-sub-row">
+            <h3>Trilhas finalizadas</h3>
+            <span class="muted-sm" id="trilhas-finalizadas-count">0</span>
+          </div>
+          <div class="desafios-grid-2" id="trilhas-finalizadas"></div>
+
+          <div class="section-sub-row">
+            <h3>Trilhas disponíveis</h3>
+            <span class="muted-sm" id="trilhas-disponiveis-count">0</span>
           </div>
           <div class="desafios-grid-2" id="trilhas-lista"></div>
 
           <div class="section-sub-row">
-            <h3>Microdesafios da trilha</h3>
-            <span class="muted-sm" id="arena-count">14 desafios</span>
+            <h3>Desafios disponíveis</h3>
+            <span class="muted-sm" id="arena-count-disponiveis">0</span>
           </div>
+          <div class="desafios-grid-2" id="desafios-disponiveis"></div>
 
-          <div class="desafios-grid-2" id="desafios"></div>
-          <p class="muted-sm" style="margin-top:12px">A IA pré-valida a entrega e o mentor confirma a aprovação final.</p>
+          <div class="section-sub-row">
+            <h3>Desafios em análise</h3>
+            <span class="muted-sm" id="arena-count-analise">0</span>
+          </div>
+          <div class="desafios-grid-2" id="desafios-analise"></div>
+
+          <div class="section-sub-row">
+            <h3>Desafios finalizados</h3>
+            <span class="muted-sm" id="arena-count-finalizados">0</span>
+          </div>
+          <div class="desafios-grid-2" id="desafios-finalizados"></div>
+          <p class="muted-sm" style="margin-top:12px">A pré-validação confere os critérios do desafio; o XP entra depois da validação.</p>
         </div>
 
         <aside class="surface-card drawer-panel" id="drawer-desafio">
@@ -558,7 +582,7 @@
           <button class="btn-outline-sm" style="width:100%;margin-bottom:10px" onclick="validarComIA()">🤖 Pré-validar com IA</button>
           <div id="ia-resultado"></div>
           <button class="btn-primary-full" onclick="enviarDrawer()">Enviar para Validação</button>
-          <p class="muted-sm" style="margin-top:8px;text-align:center">A IA faz a pré-validação pelos critérios do desafio e o mentor confirma a aprovação final.</p>
+          <p class="muted-sm" style="margin-top:8px;text-align:center">Pré-validação automática pelos critérios do desafio.</p>
         </aside>
       </div>
     </section>

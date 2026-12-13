@@ -188,5 +188,8 @@ CREATE TABLE IF NOT EXISTS candidaturas (
     vaga_id INTEGER NOT NULL REFERENCES vagas(id) ON DELETE CASCADE,
     status VARCHAR(20) NOT NULL DEFAULT 'EM_ANALISE',
     data_candidatura TIMESTAMPTZ DEFAULT NOW(),
+    -- Entrevista: solicitada pelo recrutador e, depois, marcada com data/hora.
+    entrevista_solicitada BOOLEAN NOT NULL DEFAULT FALSE,
+    entrevista_em TIMESTAMPTZ,
     CONSTRAINT candidatura_unica UNIQUE (talento_id, vaga_id)
 );

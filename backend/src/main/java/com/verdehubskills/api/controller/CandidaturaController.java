@@ -44,6 +44,58 @@ public class CandidaturaController {
         return ResponseEntity.ok(candidaturaService.daVaga(vagaId));
     }
 
+    /** O recrutador pede a entrevista: é isso que libera o nome na triagem. */
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
+    @PostMapping("/entrevista")
+    public ResponseEntity<Map<String, Object>> solicitarEntrevista(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                                  @RequestBody Map<String, Object> body) {
+        Integer vagaId = inteiro(body.get("vagaId"));
+        Integer talentoId = inteiro(body.get("talentoId"));
+        acessoVagaService.exigirAcesso(quem, vagaId);
+        return ResponseEntity.ok(candidaturaService.solicitarEntrevista(quem, vagaId, talentoId));
+    }
+
+    /** Marca a entrevista com data e hora (obrigatório antes de aprovar). */
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
+    @PostMapping("/entrevista/agendar")
+    public ResponseEntity<Map<String, Object>> agendar(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                       @RequestBody Map<String, Object> body) {
+        Integer vagaId = inteiro(body.get("vagaId"));
+        Integer talentoId = inteiro(body.get("talentoId"));
+        acessoVagaService.exigirAcesso(quem, vagaId);
+        return ResponseEntity.ok(candidaturaService.agendarEntrevista(quem, vagaId, talentoId,
+                dataHora(body.get("dataHora"))));
+    }
+
+    /** Aprova ou recusa: única forma de a candidatura sair de "em triagem". */
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
+    @PostMapping("/decisao")
+    public ResponseEntity<Map<String, Object>> decidir(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                       @RequestBody Map<String, Object> body) {
+        Integer vagaId = inteiro(body.get("vagaId"));
+        Integer talentoId = inteiro(body.get("talentoId"));
+        acessoVagaService.exigirAcesso(quem, vagaId);
+        return ResponseEntity.ok(candidaturaService.decidir(quem, vagaId, talentoId,
+                String.valueOf(body.getOrDefault("decisao", ""))));
+    }
+
+    private static Integer inteiro(Object v) {
+        if (v instanceof Number n) return n.intValue();
+        try {
+            return Integer.valueOf(String.valueOf(v).trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Informe a vaga e o talento.");
+        }
+    }
+
+    private static java.time.OffsetDateTime dataHora(Object v) {
+        try {
+            return java.time.OffsetDateTime.parse(String.valueOf(v));
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Data e hora inválidas: use ISO-8601, por exemplo 2026-12-15T14:00:00-03:00.");
+        }
+    }
+
     @PreAuthorize("hasRole('TALENTO')")
     @PostMapping
     public ResponseEntity<Map<String, Object>> candidatar(@AuthenticationPrincipal UsuarioAutenticado quem,

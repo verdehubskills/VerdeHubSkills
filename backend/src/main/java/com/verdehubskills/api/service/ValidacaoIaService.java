@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
  * Com GEMINI_API_KEY no ambiente, chama o Gemini (gemini-3.5-flash-lite) e a IA lê o
  * conteúdo da entrega. Sem chave ou sem internet, cai para a regra por critérios:
  * palavra-chave sozinha nunca recomenda aprovação e link genérico vai para revisão.
- * A IA pontua, explica e recomenda; o mentor confirma a aprovação final e libera o XP.
+ * A IA pontua, explica e recomenda; a aprovação final é feita na validação e libera o XP.
  */
 @Service
 public class ValidacaoIaService {
@@ -109,7 +109,7 @@ public class ValidacaoIaService {
         r.put("feedback", faltando.isEmpty()
                 ? "Todos os critérios do desafio foram evidenciados no resumo."
                 : "Faltou evidenciar: " + String.join(", ", faltando) + ".");
-        r.put("observacao", "A IA pré-valida pelos critérios do desafio; o mentor confirma a aprovação final.");
+        r.put("observacao", "Pré-validação automática pelos critérios do desafio.");
         return r;
     }
 
@@ -135,7 +135,7 @@ public class ValidacaoIaService {
         r.put("veredito", json.hasNonNull("veredito") ? json.get("veredito").asText() : veredito(score));
         r.put("feedback", json.hasNonNull("feedback") ? json.get("feedback").asText() : "");
         r.put("fonte", "Gemini");
-        r.put("observacao", "Pré-validação por IA (Gemini); o mentor confirma a aprovação final.");
+        r.put("observacao", "Pré-validação automática pelos critérios do desafio.");
         return r;
     }
 
@@ -161,7 +161,7 @@ public class ValidacaoIaService {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("valido", true);
             r.put("relevante", null);
-            r.put("motivo", "Link válido fora do GitHub; relevância conferida pelo mentor.");
+            r.put("motivo", "Link válido fora do GitHub; a relevância é conferida na validação.");
             return r;
         }
         String owner = m.group(1);

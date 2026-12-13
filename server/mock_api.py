@@ -37,6 +37,21 @@ PERFIS = {}        # talento_id -> {"xp": int, "competencias": [...], "trilhas":
 SUBMISSOES = []    # {id, talento_id, desafio_id, url, resumo, status, xp_creditado, data}
 
 
+# Candidaturas (talento -> vaga): é o que a triagem do recrutador vê e o que o talento acompanha.
+CANDIDATURAS = []
+PROXIMA_CANDIDATURA = [1]
+SOLICITACOES = {}   # (talento_id, vaga_id) -> True quando o recrutador pediu entrevista
+AGENDAMENTOS = {}   # (talento_id, vaga_id) -> data/hora ISO da entrevista marcada
+
+
+def entrevista_solicitada(talento_id, vaga_id):
+    return bool(SOLICITACOES.get((talento_id, vaga_id)))
+
+
+def agendamento_de(talento_id, vaga_id):
+    return AGENDAMENTOS.get((talento_id, vaga_id))
+
+
 def eliminado(talento_id):
     """Talento eliminado definitivamente pelo admin: não volta em ranking nem em listas."""
     try:
@@ -64,7 +79,8 @@ def perfil_de(talento_id):
     xp = extra.get("xp", (base or {}).get("xp", 0))
     return {
         "id": talento_id,
-        "codigo": (base or {}).get("codigo") or (usuario or {}).get("codigo") or "",
+        "codigo": (base or {}).get("codigo") or (usuario or {}).get("codigo") or
+                  (("TALENTO-#%03d" % talento_id) if talento_id else ""),
         "nome": (base or {}).get("nome") or (usuario or {}).get("nome") or "",
         "municipio": (base or {}).get("municipio") or (usuario or {}).get("municipio") or "",
         "xp": xp,
@@ -100,7 +116,8 @@ def perfil_completo(talento_id):
     preenchidos = sum(1 for k in ("tituloProfissional", "resumo", "experiencias", "formacao") if (cur.get(k) or "").strip())
     return {
         "id": talento_id,
-        "codigoAnonimo": dados.get("codigo") or usuario.get("codigo") or "",
+        "codigoAnonimo": dados.get("codigo") or usuario.get("codigo") or
+                         (("TALENTO-#%03d" % talento_id) if talento_id else ""),
         "nome": dados.get("nome") or usuario.get("nome") or "",
         "email": dados.get("email") or usuario.get("email") or "",
         "cep": dados.get("cep") or "",
@@ -246,8 +263,80 @@ def creditar_xp(submissao, proficiencia=None):
 
 
 def calcular_match(talento):
+    """Skill Match: média das proficiências validadas (0 se não houver nenhuma)."""
     comps = [c for c in talento.get("competencias", []) if c.get("validada", True)]
     return round(sum(c["proficiencia"] for c in comps) / len(comps), 1) if comps else 0.0
+
+
+def requisitos_vaga(vaga):
+    """[(competência, peso)] da vaga. Vem do seed; sem requisitos, usa as competências pedidas."""
+    req = vaga.get("requisitos") or []
+    if req and isinstance(req[0], dict):
+        return [(r.get("nome") or r.get("competencia"), float(r.get("peso") or 1)) for r in req]
+    if req:
+        return [(r[0], float(r[1] if len(r) > 1 else 1)) for r in req]
+    return [(c, 1.0) for c in (vaga.get("competencias") or [])]
+
+
+def aderencia_vaga(talento, vaga):
+    """Aderência = proficiência nas competências que a vaga pede (mesma fórmula do front)."""
+    comps = {c["nome"]: c.get("proficiencia", 0) for c in talento.get("competencias", []) if c.get("validada", True)}
+    req = requisitos_vaga(vaga)
+    soma = pesos = 0.0
+    for nome, peso in req:
+        soma += comps.get(nome, 0) * peso
+        pesos += peso
+    cobertura = (soma / pesos) if pesos else 0.0
+    feitas = [t for t in (talento.get("trilhasIds") or []) if t in (vaga.get("trilhasRelacionadas") or [])]
+    total = len(vaga.get("trilhasRelacionadas") or []) or 1
+    bonus_trilhas = (len(feitas) / total) * 15
+    mesmo_municipio = (talento.get("municipio") or "").lower() == (vaga.get("municipio") or "").lower() and bool(talento.get("municipio"))
+    mesmo_estado = (talento.get("estado") or "RS") == (vaga.get("estado") or "RS")
+    bonus_local = 3 if mesmo_municipio else (2 if mesmo_estado else (1 if vaga.get("modalidade") == "remoto" else 0))
+    score = round(calcular_match(talento) * 0.55 + cobertura * 0.30 + bonus_trilhas + bonus_local, 1)
+    return min(99.0, score)
+
+
+def avaliacao_ia(talento, vaga):
+    """Leitura da IA para a triagem: pontos fortes, pontos fracos e recomendação.
+
+    Não decide nada: quem chama para a entrevista é o recrutador. Sem competência
+    validada a IA NÃO inventa critério — diz que não há evidência.
+    """
+    comps = {c["nome"]: c.get("proficiencia", 0) for c in talento.get("competencias", []) if c.get("validada", True)}
+    req = requisitos_vaga(vaga)
+    if not comps:
+        return {
+            "fonte": "sem-evidencia",
+            "resumo": "Sem competência validada ainda: não há entrega aprovada neste perfil.",
+            "fortes": [], "fracos": [n for n, _ in req][:3],
+            "recomendacao": "Não recomendado para entrevista neste momento",
+            "score": 0,
+        }
+    fortes, fracos = [], []
+    for nome, _peso in req:
+        nota = comps.get(nome, 0)
+        if nota >= 70:
+            fortes.append(f"{nome} ({nota}/100)")
+        elif nota == 0:
+            fracos.append(f"{nome}: sem evidência")
+        else:
+            fracos.append(f"{nome} ({nota}/100)")
+    for nome, nota in comps.items():
+        if nome not in [n for n, _ in req] and nota >= 70:
+            fortes.append(f"{nome} validada fora do que a vaga pede ({nota}/100)")
+    ader = aderencia_vaga(talento, vaga)
+    if ader >= 60 and len(fortes) >= 2:
+        rec = "Recomendado para entrevista"
+    elif ader >= 35 or fortes:
+        rec = "Entrevista possível: pontos a validar com perguntas técnicas"
+    else:
+        rec = "Não recomendado para entrevista neste momento"
+    return {
+        "fonte": "criterios",
+        "resumo": f"Aderência {str(ader).replace('.', ',')}% com {len(fortes)} ponto(s) forte(s) nas competências da vaga.",
+        "fortes": fortes[:4], "fracos": fracos[:4], "recomendacao": rec, "score": ader,
+    }
 
 
 
@@ -283,7 +372,7 @@ def analisar_entrega_ia(desafio_id, resumo, url):
         "temNumero": tem_numero,
         "temLink": tem_link,
         "feedback": ("Faltou evidenciar: " + ", ".join(faltando) + ".") if faltando else "Todos os critérios do desafio foram evidenciados no resumo.",
-        "observacao": "A IA pré-valida pelos critérios do desafio; o mentor confirma a aprovação final.",
+        "observacao": "Pré-validação automática pelos critérios do desafio.",
     }
 
 
@@ -299,7 +388,7 @@ def analisar_link(url, desafio_id):
         return {"valido": True, "relevante": False, "motivo": "Link do GitHub sem repositório: cole o endereço completo, por exemplo https://github.com/usuario/repositorio."}
     m = re.match(r"https?://github\.com/([^/]+)/([^/#?]+)", url)
     if not m:
-        return {"valido": True, "relevante": None, "motivo": "Link válido fora do GitHub; relevância conferida pelo mentor."}
+        return {"valido": True, "relevante": None, "motivo": "Link válido fora do GitHub; a relevância é conferida na validação."}
     owner, repo = m.group(1), m.group(2).removesuffix(".git")
     texto_repo = repo.lower()
     try:
@@ -349,7 +438,7 @@ def analisar_com_gemini(desafio_id, resumo, url):
         resultado["faltando"] = regra["faltando"]
         resultado["temNumero"] = regra["temNumero"]
         resultado["temLink"] = bool(re.match(r"https?://.+\..+", url or ""))
-        resultado["observacao"] = "Pré-validação por IA (Gemini); o mentor confirma a aprovação final."
+        resultado["observacao"] = "Pré-validação automática pelos critérios do desafio."
         return resultado
     except Exception:
         return None
@@ -672,7 +761,15 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             # Perfil real: XP, competências, trilhas, currículo e contato do próprio talento.
             perfil = perfil_de(tid)
             if perfil["novo"] and not perfil["codigo"]:
-                return self._send_json({"erro": "Talento não encontrado"}, 404)
+                # Talento do seed que ainda não tem conta própria (ex.: conta demo #087):
+                # devolve o perfil dele em vez de 404 — o painel nunca pode abrir vazio.
+                base = next((t for t in TALENTOS if t["id"] == tid), None)
+                if base is None:
+                    return self._send_json({"erro": "Talento não encontrado"}, 404)
+                perfil = dict(base)
+                perfil.update({"trilhasIds": base.get("trilhasIds") or [],
+                               "desafiosEntregues": 0, "desafiosAprovados": 0, "novo": False,
+                               "curriculo": {}})
             completo = perfil_completo(tid)
             perfil.update({"email": completo["email"], "telefone": completo["telefone"],
                            "cep": completo["cep"], "logradouro": completo["logradouro"],
@@ -780,15 +877,29 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"erro": "Vaga não encontrada"}, 404)
             if not auth_mock.pode_ver_vaga(quem, vaga):
                 return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
-            # Triagem às cegas: só código, cidade, XP e status da candidatura.
+            # Triagem às cegas: código, cidade, XP, match, aderência, competências e leitura da IA.
+            # Nome, foto, gênero e CEP nunca saem daqui (RN-07).
             itens = []
             for c in CANDIDATURAS:
                 if c["vaga_id"] != vid:
                     continue
                 p = perfil_de(c["talento_id"])
-                itens.append({"candidaturaId": c["id"], "talentoId": c["talento_id"],
-                              "codigo": p["codigo"], "municipio": p["municipio"],
-                              "xp": p["xp"], "status": c["status"], "data": c.get("data", "")})
+                status = c["status"]
+                if status == "EM_ANALISE":
+                    if agendamento_de(c["talento_id"], vid):
+                        status = "ENTREVISTA_MARCADA"
+                    elif entrevista_solicitada(c["talento_id"], vid):
+                        status = "ENTREVISTA_SOLICITADA"
+                itens.append({
+                    "candidaturaId": c["id"], "talentoId": c["talento_id"],
+                    "codigo": p["codigo"], "municipio": p["municipio"],
+                    "xp": p["xp"], "status": status, "data": c.get("data", ""),
+                    "match": calcular_match(p), "aderencia": aderencia_vaga(p, vaga),
+                    "competencias": [{"nome": x["nome"], "proficiencia": x["proficiencia"]}
+                                     for x in p["competencias"]],
+                    "trilhasConcluidas": len(p["trilhasIds"]),
+                    "ia": avaliacao_ia(p, vaga),
+                })
             return self._send_json(itens)
 
         if parsed.path == "/api/ranking":
@@ -827,6 +938,11 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                     "municipio": t["municipio"],
                     "xp": t["xp"],
                     "match": calcular_match(t),
+                    "aderencia": aderencia_vaga(t, vaga),
+                    "competencias": [{"nome": x["nome"], "proficiencia": x["proficiencia"]}
+                                     for x in t.get("competencias", [])],
+                    "trilhasConcluidas": len(t.get("trilhasIds") or []),
+                    "ia": avaliacao_ia(t, vaga),
                     "candidatou": t["id"] in candidatos_de_verdade
                 }
                 for idx, t in enumerate(ordenados)
@@ -846,13 +962,21 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         tid = (quem or {}).get("talentoId")
         minhas = [c for c in CANDIDATURAS if c.get("talento_id") == tid]
         vagas = {v["id"]: v for v in VAGAS}
-        return self._send_json([
-            {"id": c["id"], "vagaId": c["vaga_id"],
-             "vaga": vagas.get(c["vaga_id"], {}).get("titulo", ""),
-             "municipio": vagas.get(c["vaga_id"], {}).get("municipio", ""),
-             "status": c.get("status", "EM_ANALISE"), "data": c.get("data", "")}
-            for c in minhas
-        ])
+        itens = []
+        for c in minhas:
+            status = c.get("status", "EM_ANALISE")
+            if status == "EM_ANALISE":
+                if agendamento_de(c["talento_id"], c["vaga_id"]):
+                    status = "ENTREVISTA_MARCADA"
+                elif entrevista_solicitada(c["talento_id"], c["vaga_id"]):
+                    status = "ENTREVISTA_SOLICITADA"
+            itens.append({"id": c["id"], "vagaId": c["vaga_id"],
+                          "vaga": vagas.get(c["vaga_id"], {}).get("titulo", ""),
+                          "empresa": vagas.get(c["vaga_id"], {}).get("empresa", ""),
+                          "municipio": vagas.get(c["vaga_id"], {}).get("municipio", ""),
+                          "status": status, "data": c.get("data", ""),
+             "entrevista": agendamento_de(c["talento_id"], c["vaga_id"])})
+        return self._send_json(itens)
 
     def do_POST_candidatura(self, quem, body):
         """Talento se candidata a uma vaga (uma vez por vaga)."""
@@ -999,6 +1123,55 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         if self.path in ("/api/explicar-match", "/api/entrevista-simulada", "/api/validacao-ia", "/api/submissoes"):
             if not self._exigir([auth_mock.PAPEL_TALENTO, auth_mock.PAPEL_ADMIN]):
                 return
+        if self.path in ("/api/recrutamento/agendar-entrevista", "/api/candidaturas/entrevista/agendar"):
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                vid = int(body.get("vagaId"))
+                tid = int(body.get("talentoId"))
+            except (TypeError, ValueError):
+                return self._send_json({"erro": "Informe a vaga e o talento."}, 400)
+            quando = str(body.get("dataHora") or "").strip()
+            if not quando:
+                return self._send_json({"erro": "Informe a data e a hora da entrevista."}, 400)
+            vaga = next((v for v in VAGAS if v["id"] == vid), None)
+            if vaga and not auth_mock.pode_ver_vaga(quem, vaga):
+                return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
+            if not any(c["talento_id"] == tid and c["vaga_id"] == vid for c in CANDIDATURAS):
+                return self._send_json({"erro": "Candidatura não encontrada para esta vaga."}, 404)
+            SOLICITACOES[(tid, vid)] = True
+            AGENDAMENTOS[(tid, vid)] = quando
+            auth_mock.auditar(quem["usuarioId"], "AGENDAR_ENTREVISTA", f"vaga {vid} talento {tid} {quando}")
+            return self._send_json({"sucesso": True, "vagaId": vid, "talentoId": tid, "dataHora": quando,
+                                    "mensagem": "Entrevista marcada: o candidato vê o horário em Minhas candidaturas."})
+
+        if self.path in ("/api/recrutamento/decidir-candidatura", "/api/candidaturas/decisao"):
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                vid = int(body.get("vagaId"))
+                tid = int(body.get("talentoId"))
+            except (TypeError, ValueError):
+                return self._send_json({"erro": "Informe a vaga e o talento."}, 400)
+            decisao = str(body.get("decisao") or "").upper()
+            if decisao not in ("APROVADA", "RECUSADA"):
+                return self._send_json({"erro": "Decisão inválida: use APROVADA ou RECUSADA."}, 400)
+            cand = next((c for c in CANDIDATURAS if c["talento_id"] == tid and c["vaga_id"] == vid), None)
+            if not cand:
+                return self._send_json({"erro": "Candidatura não encontrada para esta vaga."}, 404)
+            vaga = next((v for v in VAGAS if v["id"] == vid), None)
+            if vaga and not auth_mock.pode_ver_vaga(quem, vaga):
+                return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
+            if decisao == "APROVADA" and not agendamento_de(tid, vid):
+                return self._send_json({"erro": "Marque a entrevista antes de aprovar o candidato."}, 409)
+            cand["status"] = decisao
+            auth_mock.auditar(quem["usuarioId"], "DECISAO_CANDIDATURA", f"vaga {vid} talento {tid} -> {decisao}")
+            return self._send_json({"sucesso": True, "candidaturaId": cand["id"], "status": decisao,
+                                    "mensagem": "Candidato aprovado para a vaga." if decisao == "APROVADA"
+                                                else "Candidatura recusada."})
+
         if self.path == "/api/recrutamento/solicitar-entrevista":
             quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
             if not quem:
@@ -1055,6 +1228,19 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             return self.do_POST_candidatura(quem, body)
 
+        if self.path == "/api/candidaturas/entrevista":
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                vid = int(body.get("vagaId")); tid = int(body.get("talentoId"))
+            except (TypeError, ValueError):
+                return self._send_json({"erro": "Informe a vaga e o talento."}, 400)
+            if not any(c["talento_id"] == tid and c["vaga_id"] == vid for c in CANDIDATURAS):
+                return self._send_json({"erro": "Candidatura não encontrada para esta vaga."}, 404)
+            SOLICITACOES[(tid, vid)] = True
+            return self._send_json({"sucesso": True, "mensagem": "Entrevista solicitada: o candidato já pode ser agendado."})
+
         if self.path == "/api/submissoes":
             quem = auth_mock.quem_e(self._token() or "")
             talento_id = (quem or {}).get("talentoId") or body.get("talentoId")
@@ -1076,7 +1262,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "urlEntrega": submissao["url"],
                 "status": "PENDENTE",
                 "dataSubmissao": submissao["data"],
-                "mensagem": "Entrega recebida. O XP só entra no seu perfil depois da validação do mentor.",
+                "mensagem": "Entrega recebida. O XP entra no seu perfil depois da validação.",
                 "xpCreditado": 0,
                 "xpTotal": perfil_de(talento_id)["xp"] if talento_id else 0,
                 "analiseIA": analisar_entrega_ia(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", ""))
@@ -1096,6 +1282,10 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "status": "Aguardando agendamento"
             })
             # Contato real do candidato (nunca inventado): vem do perfil salvo no cadastro.
+            try:
+                SOLICITACOES[(int(body.get("talentoId") or 0), int(body.get("vagaId") or 0))] = True
+            except (TypeError, ValueError):
+                pass
             info = perfil_completo(int(body.get("talentoId") or 0)) if body.get("talentoId") else {}
             return self._send_json({
                 "sucesso": True,

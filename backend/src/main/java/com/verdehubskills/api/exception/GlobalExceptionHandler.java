@@ -34,6 +34,17 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    /** Regra de negócio violada no estado atual (ex.: aprovar antes de marcar a entrevista). */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(IllegalStateException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "timestamp", OffsetDateTime.now(),
+                "status", HttpStatus.CONFLICT.value(),
+                "error", "Conflito",
+                "message", ex.getMessage()
+        ));
+    }
+
     @ExceptionHandler(CredenciaisInvalidasException.class)
     public ResponseEntity<Map<String, Object>> handleCredenciais(CredenciaisInvalidasException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(

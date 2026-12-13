@@ -29,6 +29,14 @@ public class Candidatura {
     @Column(name = "data_candidatura")
     private OffsetDateTime dataCandidatura = OffsetDateTime.now();
 
+    /** O recrutador pediu entrevista: é o que libera o nome na triagem. */
+    @Column(name = "entrevista_solicitada", nullable = false)
+    private boolean entrevistaSolicitada = false;
+
+    /** Data e hora da entrevista marcada (null enquanto não marcada). */
+    @Column(name = "entrevista_em")
+    private OffsetDateTime entrevistaEm;
+
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
 
@@ -43,4 +51,10 @@ public class Candidatura {
 
     public OffsetDateTime getDataCandidatura() { return dataCandidatura; }
     public void setDataCandidatura(OffsetDateTime dataCandidatura) { this.dataCandidatura = dataCandidatura; }
+
+    public boolean isEntrevistaSolicitada() { return entrevistaSolicitada; }
+    public void setEntrevistaSolicitada(boolean entrevistaSolicitada) { this.entrevistaSolicitada = entrevistaSolicitada; }
+
+    public OffsetDateTime getEntrevistaEm() { return entrevistaEm; }
+    public void setEntrevistaEm(OffsetDateTime entrevistaEm) { this.entrevistaEm = entrevistaEm; }
 }

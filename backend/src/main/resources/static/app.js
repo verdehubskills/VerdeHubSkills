@@ -701,6 +701,7 @@ function abrirSessaoComResposta(dados) {
     carregarPerfilDoTalentoLogado().then(() => {
       popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
       renderTudo();
+      carregarMinhasEntregas();
     });
     navegar("talento");
   }
@@ -835,6 +836,7 @@ function carregarSessaoSalva() {
     carregarPerfilDoTalentoLogado().then(() => {
       popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
       renderTudo();
+      carregarMinhasEntregas();
     });
     navegar("talento");
   } else if (sessaoAtual && sessaoAtual.role === "recrutador") {
@@ -1209,6 +1211,38 @@ try {
   if (Array.isArray(salvas) && salvas.length) submissoesHistorico = salvas;
 } catch (_) {}
 
+/**
+ * Entregas do próprio talento vindas do SERVIDOR (é a fonte). Marca no histórico local
+ * quais desafios estão em análise e quais foram aprovados — sem isso, a Arena mostrava
+ * "disponível" para algo já entregue.
+ */
+async function carregarMinhasEntregas() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento" || !apiOnline) return;
+  try {
+    const resp = await apiFetch("/api/validacao/minhas-entregas");
+    if (!resp.ok) return;
+    const lista = await resp.json();
+    if (!Array.isArray(lista)) return;
+    lista.forEach((e) => {
+      const id = Number(e.desafioId ?? e.desafio_id ?? e.id);
+      if (!id) return;
+      const existe = submissoesHistorico.find((x) => Number(x.desafioId) === id);
+      const status = String(e.status || "PENDENTE").toUpperCase();
+      if (existe) {
+        existe.status = status === "APROVADO" ? "Aprovado" : "Pendente";
+      } else {
+        const d = DATA.desafios.find((x) => Number(x.id) === id);
+        submissoesHistorico.push({
+          desafioId: id, titulo: e.desafio || (d ? d.titulo : ""), trilhaId: d ? d.trilhaId : null,
+          status: status === "APROVADO" ? "Aprovado" : "Pendente", xp: e.xpGanho || 0,
+          url: "", resumo: "", codigo: obterTalentoAtivo()?.codigo || ""
+        });
+      }
+    });
+    renderTrilhas();
+  } catch (_) {}
+}
+
 function mesclarPorId(base, recebidos) {
   if (!Array.isArray(recebidos) || !recebidos.length) return base;
   const mapa = new Map((base || []).map((item) => [item.id ?? item.codigo, item]));
@@ -1312,6 +1346,9 @@ async function carregarRankingDaApi() {
         trilhasIds: existente?.trilhasIds || [],
         ficticio: existente ? existente.ficticio !== false : false,
         match: r.match,
+        aderenciaServidor: typeof r.aderencia === "number" ? r.aderencia : undefined,
+        vagaAderencia: Number(vagaRankingId),
+        trilhasConcluidas: typeof r.trilhasConcluidas === "number" ? r.trilhasConcluidas : existente?.trilhasConcluidas,
         candidatou: !!r.candidatou
       };
       if (existente) Object.assign(existente, item);
@@ -1335,6 +1372,28 @@ function calcularMatch(talento) {
   return Math.round((soma / comps.length) * 10) / 10;
 }
 
+/** Leitura da IA para a vaga (pontos fortes/fracos) — mesma lógica do servidor. */
+function avaliacaoIAParaVaga(talento, vaga) {
+  const comps = {};
+  (talento.competencias || []).forEach((c) => { if (c.validada !== false) comps[c.nome] = c.proficiencia || 0; });
+  const requisitos = ((vaga && vaga.requisitos) || (VAGA_DETALHE[vaga && vaga.id] || {}).requisitos || []).map((r) => r[0]);
+  if (!Object.keys(comps).length) {
+    return { recomendacao: "Sem evidência para avaliar", resumo: "Nenhuma competência validada ainda: entregue um desafio para a pré-validação registrar sua prática.", fortes: [], fracos: requisitos.slice(0, 3) };
+  }
+  const fortes = [], fracos = [];
+  requisitos.forEach((nome) => {
+    const nota = comps[nome] || 0;
+    if (nota >= 70) fortes.push(`${nome} (${nota}/100)`);
+    else if (!nota) fracos.push(`${nome}: sem evidência`);
+    else fracos.push(`${nome} (${nota}/100)`);
+  });
+  const ader = aderenciaVaga(talento, vaga);
+  const recomendacao = ader >= 60 && fortes.length >= 2 ? "Recomendado para entrevista"
+    : ader >= 35 || fortes.length ? "Entrevista possível: validar pontos com perguntas técnicas"
+    : "Ainda não recomendado para entrevista";
+  return { recomendacao, resumo: `Aderência ${fmtPct(ader)}% · ${fortes.length} ponto(s) forte(s)`, fortes: fortes.slice(0, 4), fracos: fracos.slice(0, 4) };
+}
+
 function trilhasRelacionadasConcluidas(talento, vaga) {
   const relacionadas = (vaga && vaga.trilhasRelacionadas) || [];
   const feitas = (talento && talento.trilhasIds) || [];
@@ -1342,6 +1401,10 @@ function trilhasRelacionadasConcluidas(talento, vaga) {
 }
 
 function aderenciaVaga(talento, vaga) {
+  // Se o servidor já calculou para esta vaga (ranking/candidaturas), esse é o número oficial.
+  if (talento && typeof talento.aderenciaServidor === "number" && Number(talento.vagaAderencia) === Number(vaga && vaga.id)) {
+    return talento.aderenciaServidor;
+  }
   const requisitos = (vaga && vaga.requisitos) || (VAGA_DETALHE[vaga && vaga.id] || {}).requisitos || [];
   const comps = {};
   (talento.competencias || []).forEach((c) => { comps[c.nome] = c.proficiencia; });
@@ -1595,6 +1658,13 @@ function renderVagasTalento() {
               ${det.tags.map((t, i) => `<span class="${i === 1 ? "chip-green" : "chip-blue"}">${t}</span>`).join("")}
             </div>
             <p class="muted-sm" style="margin:12px 0 0">${trilhasRelacionadasConcluidas(ativo, v)}/${(v.trilhasRelacionadas || []).length} trilhas relacionadas concluídas · quem fez mais trilhas relacionadas tem maior destaque no match.</p>
+            ${(() => {
+              const ia = avaliacaoIAParaVaga(ativo, v);
+              return `<div class="cand-ia"><strong>🤖 ${escaparHtml(ia.recomendacao)}</strong>
+                <span class="muted-sm">${escaparHtml(ia.resumo)}</span>
+                ${ia.fortes.length ? `<span class="cand-forte">+ ${ia.fortes.map(escaparHtml).join(" · ")}</span>` : ""}
+                ${ia.fracos.length ? `<span class="cand-fraco">− ${ia.fracos.map(escaparHtml).join(" · ")}</span>` : ""}</div>`;
+            })()}
           </div>
           <div class="job-match-right">
             <div class="match-pill-box">
@@ -1612,76 +1682,122 @@ function renderVagasTalento() {
     .join("");
 }
 
+function trilhaCardHTML(tr, estado, ativo) {
+  const desafio = (DATA.desafios || []).find((d) => d.trilhaId === tr.id);
+  const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
+  const combina = compsAtivo.includes(tr.competencia);
+  const selo = estado === "finalizada" ? '<span class="pill-green-soft">✓ Finalizada</span>'
+    : estado === "andamento" ? '<span class="pill-blue-soft">Em andamento</span>'
+    : combina ? '<span class="pill-green-soft">★ Combina com seu perfil</span>' : `<span class="scale-pill">${escaparHtml(tr.area)}</span>`;
+  return `<div class="desafio-card">
+    <div class="card-top-row"><strong>${escaparHtml(tr.titulo)}</strong>${selo}</div>
+    <p class="muted-sm">${escaparHtml(tr.area)} · ${tr.duracaoHoras}h · +${tr.xp} XP · valida ${escaparHtml(tr.competencia)}</p>
+    <p class="muted-sm"><a href="${tr.youtube}" target="_blank" rel="noopener">▶ Assistir no YouTube sobre o tema</a></p>
+    ${desafio ? `<p class="muted-sm"><strong>Desafio da trilha:</strong> ${escaparHtml(desafio.titulo)} (+${desafio.xpRecompensa} XP) · <a href="#" onclick="selecionarDesafio(${desafio.id}); return false;">Abrir desafio ↓</a></p>` : ""}
+  </div>`;
+}
+
+/** Trilhas separadas em três listas: em andamento, finalizadas e disponíveis. */
 function renderTrilhas() {
-  const el = document.getElementById("trilhas-lista");
-  if (!el) return;
   const ativo = obterTalentoAtivo();
   const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
-  const trilhas = (DATA.trilhas || []).slice().sort((a, b) => {
-    const combinaA = compsAtivo.includes(a.competencia) || (ativo.trilhasIds || []).includes(a.id) ? 1 : 0;
-    const combinaB = compsAtivo.includes(b.competencia) || (ativo.trilhasIds || []).includes(b.id) ? 1 : 0;
-    return combinaB - combinaA;
+  const feitas = ativo.trilhasIds || [];
+  const entreguesPorTrilha = {};
+  submissoesHistorico.forEach((x) => {
+    const t = DATA.trilhas.find((tr) => tr.id === x.trilhaId);
+    if (!t) return;
+    (entreguesPorTrilha[t.id] = entreguesPorTrilha[t.id] || []).push(x);
   });
-  el.innerHTML = trilhas
-    .map((tr) => {
-      const feita = (ativo.trilhasIds || []).includes(tr.id);
-      const combina = compsAtivo.includes(tr.competencia);
-      const desafio = (DATA.desafios || []).find((d) => d.trilhaId === tr.id);
-      return `<div class="desafio-card">
-        <div class="card-top-row"><strong>${tr.titulo}</strong>
-        <span class="${feita ? "pill-green-soft" : combina ? "pill-blue-soft" : "scale-pill"}">${feita ? "✓ Concluída" : combina ? "★ Combina com seu perfil" : tr.area}</span></div>
-        <p class="muted-sm">${tr.area} · ${tr.duracaoHoras}h · +${tr.xp} XP · valida ${tr.competencia}</p>
-        <p class="muted-sm"><a href="${tr.youtube}" target="_blank" rel="noopener">▶ Assistir no YouTube sobre o tema</a></p>
-        ${desafio ? `<p class="muted-sm"><strong>Desafio da trilha:</strong> ${desafio.titulo} (+${desafio.xpRecompensa} XP) · <a href="#" onclick="selecionarDesafio(${desafio.id}); return false;">Abrir desafio ↓</a></p>` : ""}
-      </div>`;
-    })
-    .join("");
+
+  const andamento = [], finalizadas = [], disponiveis = [];
+  (DATA.trilhas || []).forEach((tr) => {
+    const entregas = entreguesPorTrilha[tr.id] || [];
+    if (feitas.includes(tr.id)) finalizadas.push(tr);
+    else if (entregas.length) andamento.push(tr);
+    else disponiveis.push(tr);
+  });
+  // Disponíveis: primeiro as que combinam com o perfil do talento.
+  disponiveis.sort((a, b) => Number(compsAtivo.includes(b.competencia)) - Number(compsAtivo.includes(a.competencia)));
+
+  const pintar = (id, lista, estado, vazio) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = lista.length
+      ? lista.map((tr) => trilhaCardHTML(tr, estado, ativo)).join("")
+      : `<p class="muted-sm">${vazio}</p>`;
+  };
+  pintar("trilhas-andamento", andamento, "andamento", "Nenhuma trilha em andamento. Comece por uma das disponíveis.");
+  pintar("trilhas-finalizadas", finalizadas, "finalizada", "Nenhuma trilha finalizada ainda: entregue um desafio e aguarde a validação.");
+  pintar("trilhas-lista", disponiveis, "disponivel", "Você já está em todas as trilhas disponíveis.");
+
+  const set = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+  set("trilhas-andamento-count", andamento.length);
+  set("trilhas-finalizadas-count", finalizadas.length);
+  set("trilhas-disponiveis-count", disponiveis.length);
+  renderDesafios();
+}
+
+function statusDesafio(d) {
+  // Entrega do próprio talento (do servidor ou da sessão): PENDENTE = em análise, APROVADO = finalizado.
+  const minhas = submissoesHistorico.filter((x) => Number(x.desafioId) === Number(d.id));
+  if (minhas.some((x) => (x.status || "").toUpperCase().includes("APROVADO"))) return "finalizado";
+  if (minhas.length) return "analise";
+  return "disponivel";
 }
 
 function renderDesafios() {
-  const container = document.getElementById("desafios");
-  if (!container) return;
-
   const ft = document.getElementById("filtro-trilha")?.value || "";
   const fs = document.getElementById("filtro-status")?.value || "";
 
-  const lista = DATA.desafios.filter((d) => {
-    const st = d.status || (d.id === 101 ? "Aprovado" : "Pendente");
-    return (!ft || String(d.trilhaId) === ft) && (!fs || st === fs);
+  const grupos = { disponivel: [], analise: [], finalizado: [] };
+  DATA.desafios.forEach((d) => {
+    if (ft && String(d.trilhaId) !== ft) return;
+    grupos[statusDesafio(d)].push(d);
   });
 
-  const countEl = document.getElementById("arena-count");
-  if (countEl) countEl.textContent = `${String(lista.length).padStart(2, "0")} desafios`;
-
-  container.innerHTML = lista
-    .map((d) => {
-      const det = DESAFIO_DETALHE[d.id] || {
-        categoria: "Verde / ESG",
-        nivel: "Nível 2",
-        objetivo: "Execute o micro-desafio prático e envie o link da entrega."
-      };
-      const st = d.status || (d.id === 101 ? "Aprovado" : "Pendente");
-      const sel = d.id === desafioSelecionadoId ? "selected" : "";
-      return `
-        <div class="desafio-card ${sel}" onclick="selecionarDesafio(${d.id})">
-          <div class="card-top-row">
-            <span class="muted-caps">DESAFIO ${d.id}</span>
-            <span class="scale-pill">${det.nivel}</span>
-          </div>
-          <h3 style="margin:10px 0 6px">${d.titulo}</h3>
-          <p class="muted-sm" style="margin:0 0 12px">${det.objetivo}</p>
-          <div class="card-top-row">
-            <span class="pill-green-soft">${det.categoria}</span>
-            <strong class="xp-green-text">+${d.xpRecompensa} XP</strong>
-          </div>
-          <div class="card-bottom-line">
-            <span class="status-badge ${st === "Aprovado" ? "ok" : "warn"}">${st}</span>
-            <span class="link-green">${st === "Aprovado" ? "Ver entrega →" : "Abrir entrega →"}</span>
-          </div>
+  const cardHTML = (d) => {
+    const det = DESAFIO_DETALHE[d.id] || {
+      categoria: "Verde / ESG", nivel: "Nível 2",
+      objetivo: "Execute o micro-desafio prático e envie o link da entrega."
+    };
+    const st = statusDesafio(d);
+    const sel = d.id === desafioSelecionadoId ? "selected" : "";
+    const rotulo = st === "finalizado" ? "Aprovado" : st === "analise" ? "Em análise" : "Disponível";
+    return `
+      <div class="desafio-card ${sel}" onclick="selecionarDesafio(${d.id})">
+        <div class="card-top-row">
+          <span class="muted-caps">DESAFIO ${d.id}</span>
+          <span class="scale-pill">${det.nivel}</span>
         </div>
-      `;
-    })
-    .join("");
+        <h3 style="margin:10px 0 6px">${escaparHtml(d.titulo)}</h3>
+        <p class="muted-sm" style="margin:0 0 12px">${escaparHtml(det.objetivo)}</p>
+        <div class="card-top-row">
+          <span class="pill-green-soft">${escaparHtml(det.categoria)}</span>
+          <strong class="xp-green-text">+${d.xpRecompensa} XP</strong>
+        </div>
+        <div class="card-bottom-line">
+          <span class="status-badge ${st === "finalizado" ? "ok" : "warn"}">${rotulo}</span>
+          <span class="link-green">${st === "disponivel" ? "Abrir entrega →" : "Ver entrega →"}</span>
+        </div>
+      </div>`;
+  };
+
+  const pintar = (id, lista, vazio) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = lista.length ? lista.map(cardHTML).join("") : `<p class="muted-sm">${vazio}</p>`;
+  };
+  const visivel = (st) => !fs || (fs === "Aprovado" && st === "finalizado") || (fs === "Pendente" && st === "analise");
+  const g = (st) => (visivel(st) ? grupos[st] : []);
+
+  pintar("desafios-disponiveis", g("disponivel"), "Nenhum desafio disponível com este filtro.");
+  pintar("desafios-analise", g("analise"), "Nenhuma entrega em análise.");
+  pintar("desafios-finalizados", g("finalizado"), "Nenhum desafio finalizado ainda.");
+
+  const set = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+  set("arena-count-disponiveis", g("disponivel").length);
+  set("arena-count-analise", g("analise").length);
+  set("arena-count-finalizados", g("finalizado").length);
 }
 
 function selecionarDesafio(id) {
@@ -1774,7 +1890,7 @@ async function validarComIA() {
       <strong>🤖 Pré-validação por IA: ${analise.score}/100 — ${analise.veredito}</strong>
       <p class="muted-sm" style="margin:8px 0 0">${analise.feedback}</p>
       <p class="muted-sm" style="margin:4px 0 0">${rotulo}: ${(analise.atendidos || []).join(", ") || "nenhuma ainda"}${faltTxt} · Números no texto: ${analise.temNumero ? "sim" : "não"} · Link: ${linkTxt}</p>
-      <p class="muted-sm" style="margin:4px 0 0">A IA recomenda; o mentor confirma a aprovação final e libera o XP.</p>
+      <p class="muted-sm" style="margin:4px 0 0">Pré-validação automática pelos critérios do desafio.</p>
     </div>`;
   }
   return analise;
@@ -1823,8 +1939,9 @@ async function enviarDrawer() {
 
   // Recarrega o perfil do servidor: a entrega já conta em "desafios entregues".
   await carregarPerfilDoTalentoLogado();
+  await carregarMinhasEntregas();
   renderTudo();
-  mostrarToast(`Entrega do desafio ${d.id} enviada (pré-validação IA ${analiseIA.score}/100). O XP entra no perfil depois que o mentor aprovar.`);
+  mostrarToast(`Entrega do desafio ${d.id} enviada (pré-validação IA ${analiseIA.score}/100). O XP entra no perfil depois da validação.`);
 }
 
 function renderVagas() {
@@ -1982,6 +2099,14 @@ function candidatarVaga(vagaId) {
   navegar("candidaturas-sec");
 }
 
+const ROTULO_STATUS_CANDIDATURA = {
+  EM_ANALISE: "Em triagem",
+  ENTREVISTA_SOLICITADA: "Entrevista solicitada",
+  ENTREVISTA_MARCADA: "Entrevista marcada",
+  APROVADA: "Aprovada",
+  RECUSADA: "Não aprovada"
+};
+
 function renderCandidaturas() {
   const el = document.getElementById("candidaturas");
   if (!el) return;
@@ -1994,9 +2119,21 @@ function renderCandidaturas() {
     ? (MINHAS_CANDIDATURAS || []).map((c) => ({
         codigo: ativo ? ativo.codigo : "",
         vagaId: c.vagaId,
-        vaga: `Vaga ${c.vagaId} · ${c.vaga || ""}`,
-        status: c.status === "EM_ANALISE" ? "Em Triagem às Cegas" : c.status,
-        observacao: "Identidade preservada até a solicitação de entrevista."
+        vaga: c.vaga || `Vaga ${c.vagaId}`,
+        empresa: c.empresa || "",
+        status: ROTULO_STATUS_CANDIDATURA[c.status] || c.status || "Em triagem",
+        entrevista: c.entrevista || null,
+        observacao: c.entrevista
+          ? `Entrevista marcada para ${new Date(c.entrevista).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`
+          : c.status === "ENTREVISTA_MARCADA"
+          ? "Entrevista marcada pelo recrutador."
+          : c.status === "ENTREVISTA_SOLICITADA"
+            ? "Entrevista solicitada pelo recrutador: o horário aparece aqui quando for confirmado."
+            : c.status === "APROVADA"
+              ? "Você foi aprovado(a) nesta vaga."
+              : c.status === "RECUSADA"
+                ? "Não seguiu nesta vaga. Seu perfil continua disponível para outras."
+                : "Identidade preservada até a solicitação de entrevista."
       }))
     : (ativo ? entrevistas.filter((item) => item.codigo === ativo.codigo) : []);
 
@@ -2017,12 +2154,12 @@ function renderCandidaturas() {
       <div class="surface-card" style="margin-bottom:14px">
         <div class="card-top-row">
           <div>
-            <span class="muted-sm">${item.vaga}</span>
-            <h3 style="margin:4px 0">${item.codigo}</h3>
+            <span class="muted-sm">${escaparHtml(item.vaga)}${item.empresa ? " · " + escaparHtml(item.empresa) : ""}</span>
+            <h3 style="margin:4px 0">${escaparHtml(item.codigo)}</h3>
           </div>
-          <span class="pill-blue-soft">${item.status}</span>
+          <span class="pill-blue-soft">${escaparHtml(item.status)}</span>
         </div>
-        <p class="muted-sm" style="margin:8px 0 0">${item.observacao}</p>
+        <p class="muted-sm" style="margin:8px 0 0">${escaparHtml(item.observacao)}</p>
       </div>
     `
     )
@@ -2067,10 +2204,11 @@ function renderRanking() {
             <td>
               <strong>${t.codigo}</strong><br />
               <small class="muted">${(t.competencias || []).map((c) => c.nome).join(" · ")}</small>
+              ${t.ia && t.ia.recomendacao ? `<br /><small class="muted">🤖 ${escaparHtml(t.ia.recomendacao)}</small>` : ""}
             </td>
             <td>${t.municipio}, ${t.estado || "RS"}</td>
             <td>${t.xp} XP</td>
-            <td><strong>${t.trilhasConcluidas || 0}</strong> de 10 trilhas</td>
+            <td><strong>${t.trilhasConcluidas || 0}</strong> de ${(DATA.trilhas || []).length} trilhas</td>
             <td><strong class="xp-green-text">${fmtPct(t.match)}%</strong></td>
             <td><strong>${fmtPct(aderenciaVaga(t, DATA.vagas.find((v) => v.id === vagaRankingId) || DATA.vagas[0]))}%</strong></td>
             <td>
@@ -2114,13 +2252,16 @@ async function solicitarEntrevista(codigo, talentoId = 0) {
     } catch (_) {}
   }
 
-  entrevistas.unshift({
-    codigo,
-    nomeDesbloqueado: nomeLiberado,
-    vaga: `Vaga ${vagaRankingId}`,
-    status: "Aguardando agendamento",
-    observacao: `Identidade desbloqueada após solicitação de entrevista: ${nomeLiberado}`
-  });
+  const vagaEscolhida = DATA.vagas.find((v) => Number(v.id) === Number(vagaRankingId)) || {};
+  if (!entrevistas.some((e) => e.codigo === codigo && String(e.vagaId) === String(vagaRankingId))) {
+    entrevistas.unshift({
+      codigo, vagaId: Number(vagaRankingId), talentoId: Number(talentoId) || null,
+      nomeDesbloqueado: nomeLiberado,
+      vaga: vagaEscolhida.titulo || `Vaga ${vagaRankingId}`,
+      status: "Aguardando agendamento",
+      observacao: `Identidade desbloqueada após solicitação de entrevista: ${nomeLiberado}`
+    });
+  }
 
   const statEnt = document.getElementById("stat-entrevistas");
   if (statEnt) statEnt.textContent = String(entrevistas.length);
@@ -2149,18 +2290,40 @@ function contatoTalento(codigo) {
   return { email: talento.email || "", telefone: talento.telefone || "" };
 }
 
-function agendarRapido(codigo, vaga, dias, hora) {
+async function agendarRapido(codigo, vaga, dias, hora) {
   const d = new Date();
   d.setDate(d.getDate() + dias);
   d.setHours(hora, 0, 0, 0);
-  const item = entrevistas.find((e) => e.codigo === codigo && (e.vaga === vaga || String(e.vagaId) === String(vaga)))
+  const item = entrevistas.find((e) => e.codigo === codigo && (String(e.vagaId) === String(vaga) || e.vaga === vaga))
     || entrevistas.find((e) => e.codigo === codigo);
   if (!item) return;
+  // O horário tem de ficar registrado no servidor: é ele que o talento vê em Minhas candidaturas.
+  const vid = item.vagaId || vaga;
+  const tid = talentoDaEntrevista(item);
+  if (apiOnline && vid && tid) {
+    try {
+      const resp = await apiFetch("/api/candidaturas/entrevista/agendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vagaId: Number(vid), talentoId: Number(tid), dataHora: d.toISOString() })
+      });
+      if (!resp.ok) {
+        const e = await resp.json().catch(() => ({}));
+        mostrarToast(e.erro || "Não foi possível agendar a entrevista.");
+        return;
+      }
+    } catch (_) {
+      mostrarToast("Sem conexão com o servidor: a entrevista não foi agendada.");
+      return;
+    }
+  }
   item.status = "Entrevista Confirmada";
   item.agendamento = d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   salvarEstado();
   renderKanban();
   mostrarToast(`Entrevista de ${codigo} agendada para ${item.agendamento}.`);
+  await carregarCandidaturasRecebidas();
+  await carregarCandidaturasRecebidasAdmin();
 }
 
 function agendarPersonalizado(codigo, vaga, uid) {
@@ -2180,19 +2343,56 @@ function gerarOpcoesDiasFuturos() {
   return opts.join("");
 }
 
-function decidirCandidato(codigo, vaga, aprovado) {
-  const item = entrevistas.find((e) => e.codigo === codigo && (e.vaga === vaga || String(e.vagaId) === String(vaga)));
+async function decidirCandidato(codigo, vaga, aprovado, talentoId) {
+  const item = entrevistas.find((e) => e.codigo === codigo && (String(e.vagaId) === String(vaga) || e.vaga === vaga));
   if (!item) return;
+  // Registra a decisão na candidatura: é isso que tira a pessoa de "em triagem".
+  if (apiOnline) {
+    const tid = talentoId || talentoDaEntrevista(item);
+    const vid = item.vagaId || vaga;
+    if (tid && vid) {
+      try {
+        const resp = await apiFetch("/api/candidaturas/decisao", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vagaId: Number(vid), talentoId: Number(tid),
+                                 decisao: aprovado ? "APROVADA" : "RECUSADA" })
+        });
+        if (!resp.ok) {
+          const d = await resp.json().catch(() => ({}));
+          mostrarToast(d.erro || "Não foi possível registrar a decisão.");
+          return;
+        }
+      } catch (_) {
+        mostrarToast("Sem conexão com o servidor: a decisão não foi registrada.");
+        return;
+      }
+    }
+  }
   item.status = "Concluída / Contratada";
   item.decisao = aprovado ? "Aprovado" : "Não aprovado";
   salvarEstado();
   renderKanban();
-  mostrarToast(aprovado ? `${codigo} aprovado(a) e contratado(a).` : `${codigo} não aprovado(a) nesta vaga.`);
+  mostrarToast(aprovado ? `${codigo} aprovado(a) para a vaga.` : `${codigo} não aprovado(a) nesta vaga.`);
+  // A visão geral e a triagem precisam refletir a decisão na hora.
+  await carregarCandidaturasRecebidas();
+  await carregarCandidaturasRecebidasAdmin();
+  if (document.getElementById("rtab-triagem") && !document.getElementById("rtab-triagem").classList.contains("hidden")) renderRanking();
 }
 
 /** Entrevista já marcada? Antes disso o candidato segue anônimo; depois o nome aparece. */
 function entrevistaLiberada(item) {
   return !!item.agendamento || item.status === "Entrevista Confirmada" || item.status === "Concluída / Contratada";
+}
+
+/** Talento da entrevista: o do card ou, se faltar, o único candidato daquela vaga na triagem. */
+function talentoDaEntrevista(item) {
+  const cand = (CANDIDATURAS_RECEBIDAS || []).flatMap((b) => b.lista || [])
+    .find((c) => Number(c.vaga?.id ?? c.vagaId) === Number(item?.vagaId) && c.codigo === item?.codigo);
+  if (cand && cand.talentoId) return Number(cand.talentoId);
+  if (item && Number(item.talentoId) > 0) return Number(item.talentoId);
+  const porCodigo = DATA.talentos.find((t) => t.codigo === item?.codigo);
+  return porCodigo ? Number(porCodigo.id) : 0;
 }
 
 function nomeVisivelEntrevista(item) {
@@ -2253,9 +2453,9 @@ function renderKanban() {
                     ? `<div class="custom-scheduler-box">
                         <span class="muted-caps">AGENDAR ENTREVISTA</span>
                         <div class="quick-slots-row">
-                          <button class="btn-primary-sm" onclick="agendarRapido('${item.codigo}', '${item.vaga}', 0, 14)">Hoje 14:00</button>
-                          <button class="btn-outline-sm" onclick="agendarRapido('${item.codigo}', '${item.vaga}', 1, 10)">Amanhã 10:00</button>
-                          <button class="btn-outline-sm" onclick="agendarRapido('${item.codigo}', '${item.vaga}', 1, 15)">Amanhã 15:00</button>
+                          <button class="btn-primary-sm" onclick="agendarRapido('${item.codigo}', '${item.vagaId || item.vaga}', 0, 14)">Hoje 14:00</button>
+                          <button class="btn-outline-sm" onclick="agendarRapido('${item.codigo}', '${item.vagaId || item.vaga}', 1, 10)">Amanhã 10:00</button>
+                          <button class="btn-outline-sm" onclick="agendarRapido('${item.codigo}', '${item.vagaId || item.vaga}', 1, 15)">Amanhã 15:00</button>
                         </div>
                         <div class="custom-datetime-grid">
                           <select id="dia-${uid}" aria-label="Escolher dia">${gerarOpcoesDiasFuturos()}</select>
@@ -2268,7 +2468,7 @@ function renderKanban() {
                             <option value="16">16:00</option>
                             <option value="17">17:00</option>
                           </select>
-                          <button class="btn-outline-sm" onclick="agendarPersonalizado('${item.codigo}', '${item.vaga}', '${uid}')">OK</button>
+                          <button class="btn-outline-sm" onclick="agendarPersonalizado('${item.codigo}', '${item.vagaId || item.vaga}', '${uid}')">OK</button>
                         </div>
                       </div>`
                     : ""
@@ -2276,8 +2476,8 @@ function renderKanban() {
                 ${
                   titulo === "Entrevista Confirmada"
                     ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-                        <button class="btn-primary-sm" onclick="decidirCandidato('${item.codigo}', '${item.vagaId || item.vaga}', true)">Aprovar candidato</button>
-                        <button class="btn-outline-sm" onclick="decidirCandidato('${item.codigo}', '${item.vagaId || item.vaga}', false)">Não aprovado</button>
+                        <button class="btn-primary-sm" onclick="decidirCandidato('${item.codigo}', '${item.vagaId || item.vaga}', true, ${item.talentoId || 0})">Aprovar candidato</button>
+                        <button class="btn-outline-sm" onclick="decidirCandidato('${item.codigo}', '${item.vagaId || item.vaga}', false, ${item.talentoId || 0})">Não aprovado</button>
                       </div>`
                     : ""
                 }
@@ -3233,7 +3433,7 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
   const jaExiste = entrevistas.find((e) => e.codigo === codigo && Number(e.vagaId) === Number(vagaId));
   if (!jaExiste) {
     entrevistas.unshift({
-      codigo, vagaId: Number(vagaId),
+      codigo, vagaId: Number(vagaId), talentoId: Number(talento.id || 0) || 0,
       nomeDesbloqueado: nomeReal || codigo,
       vaga: vaga.titulo || `Vaga ${vagaId}`,
       status: "Aguardando agendamento",
@@ -3263,38 +3463,81 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
 let CANDIDATURAS_RECEBIDAS = [];
 let FILA_ENTREGAS = [];
 
-/** Linha de candidato na triagem: XP, aderência à vaga, competências e ações. */
+/**
+ * Linha de candidato na triagem. Tudo que decide vem do servidor: XP, aderência à vaga,
+ * competências e a leitura da IA (pontos fortes, pontos fracos, recomendação).
+ * Nome, foto, gênero e CEP nunca aparecem aqui: isso só depois da entrevista marcada.
+ */
 function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
-  const tal = DATA.talentos.find((t) => Number(t.id) === Number(c.talentoId))
-    || DATA.talentos.find((t) => t.codigo === c.codigo) || { codigo: c.codigo, xp: c.xp, competencias: [] };
-  const ader = aderenciaVaga(tal, vaga);
-  const comps = (tal.competencias || []).slice(0, 3).map((x) => escaparHtml(x.nome)).join(" · ") || "sem competência validada ainda";
-  const status = c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status || "");
+  const tal = DATA.talentos.find((t) => Number(t.id) === Number(c.talentoId)) || { codigo: c.codigo, competencias: [] };
+  const ader = typeof c.aderencia === "number" ? c.aderencia : aderenciaVaga(tal, vaga);
+  const match = typeof c.match === "number" ? c.match : calcularMatch(tal);
+  const comps = (c.competencias || tal.competencias || [])
+    .slice(0, 4).map((x) => `${escaparHtml(x.nome)} <strong>${x.proficiencia || 0}</strong>`).join(" · ")
+    || "sem competência validada ainda";
+  const ia = c.ia || {};
+  const status = c.status === "EM_ANALISE" ? "em triagem"
+    : c.status === "ENTREVISTA_SOLICITADA" ? "entrevista solicitada"
+    : c.status === "ENTREVISTA_MARCADA" ? "entrevista marcada"
+    : c.status === "APROVADA" ? "aprovada"
+    : c.status === "RECUSADA" ? "recusada" : escaparHtml(c.status || "");
+  const decidida = c.status === "APROVADA" || c.status === "RECUSADA";
+  const marcada = c.status === "ENTREVISTA_MARCADA";
+  const fortes = (ia.fortes || []).map((x) => escaparHtml(x));
+  const fracos = (ia.fracos || []).map((x) => escaparHtml(x));
   return `
     <div class="cand-linha">
       <div class="cand-info">
         <strong class="cand-codigo">${escaparHtml(c.codigo)}</strong>
-        <span class="muted-sm">${escaparHtml(c.municipio || tal.municipio || "")} · <strong>${tal.xp || 0} XP</strong> · aderência <strong class="xp-green-text">${fmtPct(ader)}%</strong></span>
-        <small class="muted">${comps}</small>
+        <span class="muted-sm">${escaparHtml(c.municipio || tal.municipio || "")} · <strong>${c.xp ?? tal.xp ?? 0} XP</strong> · aderência <strong class="xp-green-text">${fmtPct(ader)}%</strong> · skill match ${fmtPct(match)}%</span>
+        <small class="muted">Competências: ${comps}</small>
+        ${ia.recomendacao ? `<div class="cand-ia">
+          <strong>🤖 ${escaparHtml(ia.recomendacao)}</strong>
+          <span class="muted-sm">${escaparHtml(ia.resumo || "")}</span>
+          ${fortes.length ? `<span class="cand-forte">+ ${fortes.join(" · ")}</span>` : ""}
+          ${fracos.length ? `<span class="cand-fraco">− ${fracos.join(" · ")}</span>` : ""}
+        </div>` : ""}
       </div>
       <div class="cand-acoes">
         <span class="pill-outline">${status}</span>
-        ${mostrarAcoes ? `
-          <button class="btn-primary-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Solicitar entrevista</button>
+        ${mostrarAcoes && !decidida ? `
+          ${c.status === "ENTREVISTA_SOLICITADA" || c.status === "ENTREVISTA_MARCADA"
+            ? `<span class="muted-sm">${marcada ? "entrevista marcada" : "entrevista solicitada"}</span>
+               <button class="btn-primary-sm" onclick="decidirCandidato('${escaparHtml(c.codigo)}', ${vaga.id}, true, ${c.talentoId || 0})">Aprovar</button>`
+            : `<button class="btn-primary-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Solicitar entrevista</button>`}
           <button class="btn-outline-sm" onclick="recusarCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Recusar</button>` : ""}
       </div>
     </div>`;
 }
 
-function recusarCandidatura(codigo, vagaId) {
+/** Recusa registrada no servidor: a candidatura muda de status e sai das ações da triagem. */
+async function recusarCandidatura(codigo, vagaId) {
   const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
   const ok = window.confirm(`Recusar a candidatura de ${codigo} para "${vaga.titulo || "esta vaga"}"?`);
   if (!ok) return;
-  const lista = (CANDIDATURAS_RECEBIDAS || []).find((b) => Number(b.vaga.id) === Number(vagaId));
-  if (lista) lista.lista = lista.lista.filter((c) => c.codigo !== codigo);
+  const cand = (CANDIDATURAS_RECEBIDAS || []).flatMap((b) => b.lista || []).find((c) => c.codigo === codigo);
+  const talentoId = cand?.talentoId || (DATA.talentos.find((t) => t.codigo === codigo) || {}).id;
+  if (apiOnline && talentoId) {
+    try {
+      const resp = await apiFetch("/api/candidaturas/decisao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vagaId: Number(vagaId), talentoId: Number(talentoId), decisao: "RECUSADA" })
+      });
+      if (!resp.ok) {
+        const d = await resp.json().catch(() => ({}));
+        mostrarToast(d.erro || "Não foi possível registrar a recusa.");
+        return;
+      }
+    } catch (_) {
+      mostrarToast("Sem conexão com o servidor: a recusa não foi registrada.");
+      return;
+    }
+  }
   mostrarToast(`Candidatura de ${codigo} recusada nesta vaga.`);
-  carregarCandidaturasRecebidas();
-  carregarCandidaturasRecebidasAdmin();
+  await carregarCandidaturasRecebidas();
+  await carregarCandidaturasRecebidasAdmin();
+  if (document.getElementById("rtab-triagem") && !document.getElementById("rtab-triagem").classList.contains("hidden")) renderRanking();
 }
 
 
@@ -3361,9 +3604,13 @@ async function carregarCandidaturasRecebidas() {
           const rank = await rr.json().catch(() => []);
           lista = (Array.isArray(rank) ? rank : []).filter((x) => x.candidatou)
             .map((x) => ({ talentoId: x.talentoId, codigo: x.codigo, municipio: x.municipio,
-                           xp: x.xp, status: "EM_ANALISE", data: "" }));
+                           xp: x.xp, status: "EM_ANALISE", data: "",
+                           match: x.match, aderencia: x.aderencia, competencias: x.competencias,
+                           ia: x.ia }));
         }
       }
+      // Decididas (aprovada/recusada) já saíram da triagem: não voltam para a lista de trabalho.
+      lista = lista.filter((c) => c.status !== "APROVADA" && c.status !== "RECUSADA");
       if (!lista.length) continue;
       blocos.push({ vaga: v, lista });
     }
@@ -3413,17 +3660,29 @@ async function carregarCandidaturasRecebidasNaVisao() {
       if (!Array.isArray(lista)) continue;
       lista.forEach((c) => linhas.push({ ...c, vaga: v }));
     }
-    if (!linhas.length) {
-      alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda.</p>';
+    // Decididas (aprovada/recusada) saem da lista de trabalho do recrutador.
+    const abertas = linhas.filter((c) => c.status !== "APROVADA" && c.status !== "RECUSADA");
+    if (!abertas.length) {
+      alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura aguardando você: as recebidas já foram avaliadas.</p>';
       return;
     }
-    alvo.innerHTML = linhas.map((c) => `
-      <div class="drawer-box" style="padding:10px 12px;margin-bottom:8px">
+    // A Visão geral usa o MESMO cartão da triagem: XP, aderência, competências, leitura da IA e ações.
+    const porVaga = new Map();
+    abertas.forEach((c) => {
+      const chave = Number(c.vaga.id);
+      if (!porVaga.has(chave)) porVaga.set(chave, { vaga: c.vaga, lista: [] });
+      porVaga.get(chave).lista.push(c);
+    });
+    alvo.innerHTML = [...porVaga.values()].map(({ vaga, lista }) => `
+      <div class="drawer-box" style="padding:12px;margin-bottom:10px">
         <div class="card-top-row">
-          <strong style="font-family:'JetBrains Mono',monospace">${escaparHtml(c.codigo)}</strong>
-          <span class="pill-outline">${c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status)}</span>
+          <div>
+            <strong>${escaparHtml(vaga.titulo)}</strong>
+            <p class="muted-sm" style="margin:2px 0 0">${escaparHtml(vaga.municipio || "")} · ${lista.length} candidatura${lista.length === 1 ? "" : "s"}</p>
+          </div>
+          <button class="btn-outline-sm" onclick="verCandidatosDaVaga(${vaga.id})">Ver na triagem →</button>
         </div>
-        <p class="muted-sm" style="margin:4px 0 0">${escaparHtml(c.vaga.titulo)} · ${escaparHtml(c.municipio || "")} · ${c.xp || 0} XP</p>
+        ${lista.map((c) => linhaCandidatoHTML(c, vaga, true)).join("")}
       </div>`).join("");
   } catch (_) {}
 }
@@ -3648,7 +3907,7 @@ function mostrarCertificado() {
      <p class="muted-sm" style="margin-top:8px">${ativo.codigo} · ${ativo.xp} XP · Competências validadas: ${(ativo.competencias || []).map((c) => c.nome + " " + c.proficiencia).join(", ")}</p>
      <p class="muted-sm">Entregas aprovadas: ${aprovadas.map((s) => "Desafio " + s.desafioId).join(", ") || "nenhuma ainda"}</p>
      <img src="${qr}" alt="QR code de verificação" width="160" height="160" style="background:#fff;padding:8px;border-radius:8px" />
-     <p class="muted-sm">A empresa escaneia o QR e confere código, competências, entregas e aprovação do mentor, mesmo fora da plataforma.</p></div>`;
+     <p class="muted-sm">A empresa escaneia o QR e confere código, competências e entregas aprovadas, mesmo fora da plataforma.</p></div>`;
 }
 
 let FONTE_ENTREVISTA = "critérios da plataforma";
