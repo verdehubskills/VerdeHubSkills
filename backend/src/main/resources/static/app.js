@@ -2139,7 +2139,8 @@ function agendarRapido(codigo, vaga, dias, hora) {
   const d = new Date();
   d.setDate(d.getDate() + dias);
   d.setHours(hora, 0, 0, 0);
-  const item = entrevistas.find((e) => e.codigo === codigo && e.vaga === vaga);
+  const item = entrevistas.find((e) => e.codigo === codigo && (e.vaga === vaga || String(e.vagaId) === String(vaga)))
+    || entrevistas.find((e) => e.codigo === codigo);
   if (!item) return;
   item.status = "Entrevista Confirmada";
   item.agendamento = d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -3177,22 +3178,91 @@ function blocoCandidaturasHTML() {
   );
 }
 
-function solicitarEntrevistaCandidatura(codigo, vagaId) {
-  const talento = DATA.talentos.find((x) => x.codigo === codigo);
-  const candidatura = entrevistas.find((e) => e.codigo === codigo && e.vagaId === vagaId && e.status === "Em Triagem às Cegas");
-  if (!candidatura) return;
-  candidatura.status = "Aguardando agendamento";
-  candidatura.nomeDesbloqueado = talento?.nome || codigo;
-  candidatura.observacao = `Identidade desbloqueada após solicitação de entrevista: ${candidatura.nomeDesbloqueado}`;
+async function solicitarEntrevistaCandidatura(codigo, vagaId) {
+  const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
+  const talento = DATA.talentos.find((x) => x.codigo === codigo) || { codigo };
+  // Registra no servidor (desbloqueia identidade e contato para o recrutador).
+  if (apiOnline) {
+    try {
+      const resp = await apiFetch("/api/recrutamento/solicitar-entrevista", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vagaId: Number(vagaId), talentoCodigo: codigo, talentoId: talento.id || 0 })
+      });
+      if (resp.ok) {
+        const json = await resp.json().catch(() => ({}));
+        CONTATOS_REAIS[codigo] = { email: json.email || "", telefone: json.telefone || "" };
+      }
+    } catch (_) {}
+  }
+  // Entra na coluna "Aguardando agendamento" do Kanban (sem duplicar).
+  const jaExiste = entrevistas.find((e) => e.codigo === codigo && Number(e.vagaId) === Number(vagaId));
+  if (!jaExiste) {
+    entrevistas.unshift({
+      codigo, vagaId: Number(vagaId),
+      nomeDesbloqueado: (DATA.talentos.find((x) => x.codigo === codigo) || {}).nome || codigo,
+      vaga: vaga.titulo || `Vaga ${vagaId}`,
+      status: "Aguardando agendamento",
+      observacao: "Entrevista solicitada a partir da candidatura."
+    });
+  } else {
+    jaExiste.status = "Aguardando agendamento";
+  }
   salvarEstado();
-  renderEntregasRecrutador();
   renderKanban();
-  mostrarToast(`Entrevista solicitada para ${codigo}. Nome desbloqueado: ${candidatura.nomeDesbloqueado}. Veja em Entrevistas (Kanban).`);
+  const statEnt = document.getElementById("stat-entrevistas");
+  if (statEnt) statEnt.textContent = String(entrevistas.length);
+  const funilEnt = document.getElementById("funil-ent");
+  if (funilEnt) funilEnt.textContent = String(entrevistas.length);
   trocarAbaRecrutador("entrevistas");
+  mostrarToast(`Entrevista de ${codigo} solicitada. Escolha o horário na coluna "Aguardando agendamento".`);
+  // Leva direto ao seletor de data/hora dessa entrevista.
+  const card = [...document.querySelectorAll("#kanban .kanban-card")]
+    .find((el) => el.innerText.includes(codigo));
+  if (card) {
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.add("kanban-card-destaque");
+    setTimeout(() => card.classList.remove("kanban-card-destaque"), 2500);
+  }
 }
 
 let CANDIDATURAS_RECEBIDAS = [];
 let FILA_ENTREGAS = [];
+
+/** Linha de candidato na triagem: XP, aderência à vaga, competências e ações. */
+function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
+  const tal = DATA.talentos.find((t) => Number(t.id) === Number(c.talentoId))
+    || DATA.talentos.find((t) => t.codigo === c.codigo) || { codigo: c.codigo, xp: c.xp, competencias: [] };
+  const ader = aderenciaVaga(tal, vaga);
+  const comps = (tal.competencias || []).slice(0, 3).map((x) => escaparHtml(x.nome)).join(" · ") || "sem competência validada ainda";
+  const status = c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status || "");
+  return `
+    <div class="cand-linha">
+      <div class="cand-info">
+        <strong class="cand-codigo">${escaparHtml(c.codigo)}</strong>
+        <span class="muted-sm">${escaparHtml(c.municipio || tal.municipio || "")} · <strong>${tal.xp || 0} XP</strong> · aderência <strong class="xp-green-text">${fmtPct(ader)}%</strong></span>
+        <small class="muted">${comps}</small>
+      </div>
+      <div class="cand-acoes">
+        <span class="pill-outline">${status}</span>
+        ${mostrarAcoes ? `
+          <button class="btn-primary-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Solicitar entrevista</button>
+          <button class="btn-outline-sm" onclick="recusarCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Recusar</button>` : ""}
+      </div>
+    </div>`;
+}
+
+function recusarCandidatura(codigo, vagaId) {
+  const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
+  const ok = window.confirm(`Recusar a candidatura de ${codigo} para "${vaga.titulo || "esta vaga"}"?`);
+  if (!ok) return;
+  const lista = (CANDIDATURAS_RECEBIDAS || []).find((b) => Number(b.vaga.id) === Number(vagaId));
+  if (lista) lista.lista = lista.lista.filter((c) => c.codigo !== codigo);
+  mostrarToast(`Candidatura de ${codigo} recusada nesta vaga.`);
+  carregarCandidaturasRecebidas();
+  carregarCandidaturasRecebidasAdmin();
+}
+
 
 /** Mesmas candidaturas, na Visão geral do ADMIN (ele precisa ver a triagem sem trocar de aba). */
 async function carregarCandidaturasRecebidasAdmin() {
@@ -3222,12 +3292,7 @@ async function carregarCandidaturasRecebidasAdmin() {
           </div>
           <button class="btn-outline-sm" onclick="verCandidatosDaVaga(${vaga.id})">Ver na triagem →</button>
         </div>
-        ${lista.map((c) => `
-          <div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(148,163,184,.18)">
-            <strong style="font-family:'JetBrains Mono',monospace">${escaparHtml(c.codigo)}</strong>
-            <span class="muted-sm">${escaparHtml(c.municipio || "")} · ${c.xp || 0} XP</span>
-            <span class="pill-outline" style="margin-left:auto">${c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status)}</span>
-          </div>`).join("")}
+        ${lista.map((c) => linhaCandidatoHTML(c, vaga, false)).join("")}
       </div>`).join("");
   } catch (_) {}
 }
@@ -3282,13 +3347,7 @@ async function carregarCandidaturasRecebidas() {
           </div>
           <button class="btn-outline-sm" onclick="verCandidatosDaVaga(${vaga.id})">Ver na triagem →</button>
         </div>
-        ${lista.map((c) => `
-          <div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(148,163,184,.18)">
-            <strong style="font-family:'JetBrains Mono',monospace">${escaparHtml(c.codigo)}</strong>
-            <span class="muted-sm">${escaparHtml(c.municipio || "")} · ${c.xp || 0} XP</span>
-            <span class="pill-outline" style="margin-left:auto">${c.status === "EM_ANALISE" ? "em triagem" : escaparHtml(c.status)}</span>
-            <button class="btn-outline-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Solicitar entrevista</button>
-          </div>`).join("")}
+        ${lista.map((c) => linhaCandidatoHTML(c, vaga, true)).join("")}
       </div>`).join("");
   } catch (e) {
     alvo.innerHTML = '<p class="muted-sm">Não foi possível carregar as candidaturas agora. Tente "Atualizar".</p>';

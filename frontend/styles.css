@@ -493,12 +493,13 @@ html[data-theme="light"] .hero-left h1 span {
   border-radius: 22px;
   padding: 20px;
   box-shadow: var(--shadow), inset 0 0 28px rgba(16, 185, 129, 0.08);
-  transform: perspective(1050px) rotateY(-6deg) rotateX(2deg);
-  transition: transform 0.45s ease;
+  transform: none;
+  transition: box-shadow 0.35s ease, border-color 0.35s ease;
 }
 
 .hero-holo-stage:hover .holo-radar-frame {
-  transform: perspective(1050px) rotateY(0deg) rotateX(0deg);
+  transform: none;
+  box-shadow: var(--shadow), inset 0 0 40px rgba(16, 185, 129, 0.14), 0 0 0 1px rgba(52, 211, 153, 0.22);
 }
 
 .holo-frame-header,
@@ -1845,6 +1846,15 @@ img { max-width: 100%; height: auto; }
     gap: 8px;
     padding: 10px 12px;
   }
+  .topbar-inner {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 20px;
+  }
+  .topbar { padding: 0 10px; max-width: 100%; }
+  .brand { min-width: 0; }
   .topbar .brand span.brand-text { font-size: 15px; }
   .topbar-actions { flex-wrap: wrap; gap: 6px; width: 100%; justify-content: flex-end; }
   .profile-meta { display: flex !important; max-width: 120px; }
@@ -2025,3 +2035,61 @@ html[data-theme="light"] .radar-fixo .radar-rotulos text { fill: #475569; }
 html[data-theme="light"] .radar-fixo .radar-grade { stroke: rgba(5, 150, 105, 0.25); }
 html[data-theme="light"] .radar-fixo .radar-eixo { stroke: rgba(5, 150, 105, 0.16); }
 html[data-theme="light"] .radar-fixo .radar-area { fill: rgba(16, 185, 129, 0.2); }
+
+/* Candidato na triagem: XP, aderência, competências e ações (entrevista / recusar). */
+.cand-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  background: var(--surface-2, rgba(148, 163, 184, 0.05));
+}
+.cand-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cand-info small { font-size: 12px; }
+.cand-codigo { font-family: "JetBrains Mono", monospace; font-size: 14px; }
+.cand-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 720px) {
+  .cand-linha { flex-direction: column; align-items: stretch; }
+  .cand-acoes { justify-content: stretch; }
+  .cand-acoes .btn-primary-sm, .cand-acoes .btn-outline-sm { flex: 1 1 auto; text-align: center; }
+}
+
+/* Cartão do Kanban em destaque depois de solicitar a entrevista. */
+.kanban-card-destaque {
+  outline: 2px solid #34d399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.18);
+  transition: box-shadow .25s ease;
+}
+
+/* Mapa holográfico e cartões do hero: responsivos e sem texto encavalado. */
+.holo-radar-frame { width: 100%; max-width: 100%; }
+.radar-fixo { width: 100%; max-height: none; aspect-ratio: 240 / 220; }
+.radar-fixo svg { width: 100%; height: auto; }
+.radar-fixo .radar-rotulos text { font-size: 9px; }
+
+@media (max-width: 900px) {
+  .hero-holo-stage.composicao-flutuante { gap: 14px; }
+  .mini-card-flutuante { width: 100%; }
+  .radar-fixo { aspect-ratio: 1 / 1; }
+}
+
+@media (max-width: 520px) {
+  .radar-fixo .radar-rotulos text { font-size: 8px; }
+  .holo-frame-footer { font-size: 10px; gap: 6px; }
+  .holo-frame-header { flex-wrap: wrap; gap: 6px; }
+}
+
+/* Barra de cima no celular: nada de estourar a largura da tela. */
+@media (max-width: 720px) {
+  .site-header, .topbar, header.site-header { flex-wrap: wrap; padding-left: 14px; padding-right: 14px; gap: 10px; }
+  .mainnav { order: 3; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .profile-meta { max-width: none; flex-wrap: wrap; }
+  .hero-holo-stage.composicao-flutuante { width: 100%; max-width: 100%; }
+  .holo-radar-frame { padding: 14px; }
+  .radar-fixo { max-width: 100%; }
+}
