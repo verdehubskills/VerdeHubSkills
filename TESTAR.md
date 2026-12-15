@@ -19,28 +19,62 @@
 
 Se a porta 8081 já estiver em uso, feche o outro programa ou edite a porta em `server/mock_api.py`.
 
-## Opção B — Back Java real + PostgreSQL
+## Opção B — Back Java real + PostgreSQL de demonstração
 
-1. Instale JDK 17 ou superior, Maven e PostgreSQL.
-2. Crie o banco:
-   ```sql
-   CREATE DATABASE verdehubskills;
+1. Instale JDK 17 ou superior, Maven e PostgreSQL; crie um banco vazio chamado
+   `verdehubskills`.
+2. No PowerShell, defina os valores somente na janela atual (não os grave em arquivos
+   do projeto):
+   ```powershell
+   $env:DB_USER = "postgres"
+   $secure = Read-Host "Senha do PostgreSQL" -AsSecureString
+   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+   try { $env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+   $bytes = New-Object byte[] 48
+   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+   $rng.GetBytes($bytes)
+   $env:JWT_SECRET = [Convert]::ToBase64String($bytes)
+   $rng.Dispose()
+   $env:SPRING_PROFILES_ACTIVE = "demo"
    ```
-3. Rode, nesta ordem, no PostgreSQL:
-   - `database/schema.sql`
-   - `database/seed.sql` (completo: 100 talentos fictícios, 20 vagas, 14 trilhas, 14 desafios)
-4. Em `backend/`, rode:
-   ```bat
-   mvn spring-boot:run
-   ```
-   Antes de subir, defina a senha do banco: `set DB_PASSWORD=sua-senha-do-postgres`. Opcional, para a pré-validação com Gemini: `set GEMINI_API_KEY=sua-chave`. Sem a chave, a IA usa a regra por critérios.
-5. Teste os endpoints:
-   - `GET http://localhost:8080/actuator/health` → `{"status": "UP"}`
-   - `GET http://localhost:8080/api/desafios`
-   - `GET http://localhost:8080/api/vagas`
-   - `GET http://localhost:8080/api/ranking?vaga=10`
-   - `GET http://localhost:8080/api/talentos/2`
-6. Com o back no ar, abra `frontend/index.html` no navegador. O front detecta a API em `http://localhost:8080` e mostra "API conectada · 20 vagas · 14 trilhas".
+3. Na pasta `backend`, rode `mvn spring-boot:run`. O schema e os dados fictícios da
+   demo são inicializados pelo próprio back; não execute manualmente os seeds SQL.
+4. Verifique `http://localhost:8080/actuator/health`. Para um banco de produção vazio,
+   siga a seção abaixo em vez deste perfil demo.
+
+## Testar a configuração de produção sem dados fictícios
+
+Use um banco local novo/vazio; não reutilize nem limpe uma base que contenha dados que
+queira preservar. O perfil `prod` inicializa somente o catálogo e cria o primeiro
+administrador informado nas variáveis de ambiente:
+
+```powershell
+$env:DB_USER = "postgres"
+$secure = Read-Host "Senha do PostgreSQL" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try { $env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+$bytes = New-Object byte[] 48
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$env:JWT_SECRET = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$env:ADMIN_EMAIL = Read-Host "E-mail de login do admin"
+$secure = Read-Host "Senha inicial do admin (mínimo 16 caracteres)" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try { $env:ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+$env:SPRING_PROFILES_ACTIVE = "prod"
+Set-Location backend
+mvn spring-boot:run
+```
+
+Após iniciar, valide `/actuator/health`, entre com o e-mail e senha configurados e
+confirme que a lista de usuários contém somente o ADMIN. A senha é segredo: não a
+cole em arquivos, commits, prints ou mensagens. O perfil `prod` não apaga contas nem
+dados já existentes; se uma base local antiga tiver dados demo, use uma base nova ou
+faça a limpeza manual depois de conferir o alvo e ter backup.
 
 
 ## Subir para um repositório local (git)

@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Serve a foto de perfil do talento. A imagem fica em arquivo (pasta de uploads) e o
@@ -20,6 +22,7 @@ import java.util.Base64;
 @RequestMapping("/api/fotos")
 public class FotoController {
 
+    private static final Pattern NOME_FOTO = Pattern.compile("(?:talento-)?([0-9]+)\\.(png|webp|jpe?g)");
     private final TalentoRepository talentoRepository;
 
     @Value("${verdehub.uploads:./uploads}")
@@ -31,10 +34,11 @@ public class FotoController {
 
     @GetMapping("/{arquivo}")
     public ResponseEntity<byte[]> ver(@PathVariable String arquivo) {
-        String id = arquivo.replaceAll("\\.[a-z]+$", "");
+        Matcher matcher = NOME_FOTO.matcher(arquivo);
+        if (!matcher.matches()) return ResponseEntity.notFound().build();
         Integer talentoId;
         try {
-            talentoId = Integer.valueOf(id);
+            talentoId = Integer.valueOf(matcher.group(1));
         } catch (NumberFormatException e) {
             return ResponseEntity.notFound().build();
         }
@@ -46,15 +50,20 @@ public class FotoController {
             int virgula = t.getFotoUrl().indexOf(',');
             if (virgula < 0) return ResponseEntity.notFound().build();
             byte[] bytes = Base64.getDecoder().decode(t.getFotoUrl().substring(virgula + 1));
-            return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).body(bytes);
+            String cabecalho = t.getFotoUrl().substring(0, virgula).toLowerCase();
+            MediaType tipo = cabecalho.contains("image/png") ? MediaType.IMAGE_PNG
+                    : cabecalho.contains("image/webp") ? MediaType.parseMediaType("image/webp")
+                    : MediaType.IMAGE_JPEG;
+            return ResponseEntity.ok().contentType(tipo).body(bytes);
         }
 
         try {
-            Path caminho = Paths.get(uploadDir).toAbsolutePath().resolve(arquivo);
+            String nomeArquivo = "talento-" + talentoId + "." + matcher.group(2);
+            Path caminho = Paths.get(uploadDir).toAbsolutePath().resolve(nomeArquivo);
             if (!Files.exists(caminho)) return ResponseEntity.notFound().build();
             byte[] bytes = Files.readAllBytes(caminho);
-            MediaType tipo = arquivo.endsWith(".png") ? MediaType.IMAGE_PNG
-                    : arquivo.endsWith(".webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
+            MediaType tipo = matcher.group(2).equals("png") ? MediaType.IMAGE_PNG
+                    : matcher.group(2).equals("webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
             return ResponseEntity.ok().contentType(tipo).body(bytes);
         } catch (Exception e) {
             return ResponseEntity.notFound().build();

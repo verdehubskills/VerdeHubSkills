@@ -16,6 +16,8 @@ import com.verdehubskills.api.repository.TalentoRepository;
 import com.verdehubskills.api.repository.UsuarioRepository;
 import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
 import com.verdehubskills.api.security.TokenService;
+import com.verdehubskills.api.util.CnpjUtils;
+import com.verdehubskills.api.util.CpfUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,19 +76,31 @@ public class AuthService {
 
     // ---------------------------------------------------------------- login
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResponseDTO login(LoginRequestDTO req) {
-        Usuario usuario = usuarioRepository.buscarPorEmail(req.email())
-                .orElseThrow(() -> new CredenciaisInvalidasException("E-mail ou senha inválidos."));
+        String identificador = req.identificador().trim();
+        Usuario usuario = identificador.contains("@")
+                ? usuarioRepository.buscarPorEmail(identificador)
+                .orElseThrow(() -> new CredenciaisInvalidasException("E-mail, CPF ou senha inválidos."))
+                : encontrarPorCpf(identificador);
+        if (usuario == null) {
+            throw new CredenciaisInvalidasException("E-mail, CPF ou senha inválidos.");
+        }
 
         if (!Boolean.TRUE.equals(usuario.getAtivo())) {
             throw new CredenciaisInvalidasException("Conta desativada. Fale com o administrador da plataforma.");
         }
         if (!passwordEncoder.matches(req.senha(), usuario.getSenhaHash())) {
-            throw new CredenciaisInvalidasException("E-mail ou senha inválidos.");
+            throw new CredenciaisInvalidasException("E-mail, CPF ou senha inválidos.");
         }
         consentimentoService.auditar(usuario.getId(), "LOGIN", "acesso autenticado");
         return montarResposta(usuario);
+    }
+
+    private Usuario encontrarPorCpf(String identificador) {
+        String cpf = CpfUtils.normalizar(identificador);
+        if (cpf == null) return null;
+        return usuarioRepository.findByCpf(cpf).orElse(null);
     }
 
     // ------------------------------------------------------------- cadastro
@@ -99,7 +113,14 @@ public class AuthService {
     public LoginResponseDTO cadastrarTalento(CadastroTalentoRequestDTO req) {
         String email = normalizar(req.email());
         if (usuarioRepository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException("Este e-mail já está cadastrado. Faça login.");
+            throw new IllegalStateException("Este e-mail já está cadastrado. Faça login.");
+        }
+        String cpf = CpfUtils.normalizar(req.cpf());
+        if (cpf == null) {
+            throw new IllegalArgumentException("Informe um CPF válido com 11 dígitos verificadores corretos.");
+        }
+        if (usuarioRepository.existsByCpf(cpf)) {
+            throw new IllegalStateException("Este CPF já está cadastrado. Faça login.");
         }
 
         Talento talento = new Talento();
@@ -115,6 +136,7 @@ public class AuthService {
 
         Usuario usuario = new Usuario();
         usuario.setEmail(email);
+        usuario.setCpf(cpf);
         usuario.setSenhaHash(passwordEncoder.encode(req.senha()));
         usuario.setPapel(Usuario.PAPEL_TALENTO);
         usuario.setAtivo(Boolean.TRUE);
@@ -152,7 +174,7 @@ public class AuthService {
         // Contato da empresa: sem ele o talento não tem como falar com quem publica a vaga.
         recrutador.setEmailContato(limpar(req.emailContato()) != null ? limpar(req.emailContato()) : email);
         recrutador.setTelefone(limpar(req.telefone()));
-        recrutador.setCnpj(limpar(req.cnpj()));
+        recrutador.setCnpj(CnpjUtils.formatar(req.cnpj()));
         recrutador.setSite(limpar(req.site()));
         recrutador = recrutadorRepository.save(recrutador);
 
@@ -242,7 +264,7 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findById(quem.usuarioId())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         if (!passwordEncoder.matches(req.senhaAtual(), usuario.getSenhaHash())) {
-            throw new CredenciaisInvalidasException("Senha atual incorreta.");
+            throw new IllegalArgumentException("Senha atual incorreta.");
         }
         if (passwordEncoder.matches(req.novaSenha(), usuario.getSenhaHash())) {
             throw new IllegalArgumentException("A nova senha precisa ser diferente da atual.");

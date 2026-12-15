@@ -1,19 +1,26 @@
 package com.verdehubskills.api.service;
 
 import com.verdehubskills.api.dto.*;
+import com.verdehubskills.api.exception.AcessoNegadoException;
 import com.verdehubskills.api.exception.ResourceNotFoundException;
 import com.verdehubskills.api.model.*;
 import com.verdehubskills.api.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Period;
+import java.time.format.DateTimeParseException;
 import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 public class PlataformaService {
+
+    /** Idade mínima da plataforma (mesma regra do front e do mock): 16 anos completos. */
+    static final int IDADE_MINIMA = 16;
 
     private final TalentoRepository talentoRepository;
     private final TalentoCompetenciaRepository talentoCompetenciaRepository;
@@ -28,9 +35,13 @@ public class PlataformaService {
     private final com.verdehubskills.api.repository.CandidaturaRepository candidaturaRepository;
     private final ConsentimentoService consentimentoService;
     private final UsuarioRepository usuarioRepository;
+    private final ValidacaoIaService validacaoIaService;
 
     @org.springframework.beans.factory.annotation.Value("${verdehub.uploads:./uploads}")
     private String uploadDir;
+
+    @org.springframework.beans.factory.annotation.Value("${verdehub.demo-mode:true}")
+    private boolean demoMode;
 
     public PlataformaService(
             TalentoRepository talentoRepository,
@@ -45,7 +56,8 @@ public class PlataformaService {
             com.verdehubskills.api.repository.TrilhaRepository trilhaRepository,
             com.verdehubskills.api.repository.CandidaturaRepository candidaturaRepository,
             ConsentimentoService consentimentoService,
-            UsuarioRepository usuarioRepository
+            UsuarioRepository usuarioRepository,
+            ValidacaoIaService validacaoIaService
     ) {
         this.talentoRepository = talentoRepository;
         this.talentoCompetenciaRepository = talentoCompetenciaRepository;
@@ -60,6 +72,7 @@ public class PlataformaService {
         this.candidaturaRepository = candidaturaRepository;
         this.consentimentoService = consentimentoService;
         this.usuarioRepository = usuarioRepository;
+        this.validacaoIaService = validacaoIaService;
     }
 
     public TalentoPerfilDTO buscarPerfilTalento(Integer id) {
@@ -106,9 +119,14 @@ public class PlataformaService {
      * (mentor/admin) chama este método — a entrega sozinha não sobe XP.
      */
     @Transactional
-    public SubmissaoResponseDTO creditarXpDaAprovacao(Integer submissaoId, Integer proficiencia) {
+    public SubmissaoResponseDTO creditarXpDaAprovacao(
+            UsuarioAutenticado quem, Integer submissaoId, Integer proficiencia) {
         SubmissaoDesafio submissao = submissaoDesafioRepository.findById(submissaoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Submissao nao encontrada: " + submissaoId));
+        exigirAcessoAEntrega(quem, submissao);
+        if ("REPROVADO".equalsIgnoreCase(submissao.getStatus())) {
+            throw new IllegalStateException("Uma entrega reprovada não pode ser aprovada. O talento deve enviar outra entrega.");
+        }
         if (!"APROVADO".equalsIgnoreCase(submissao.getStatus())) {
             submissao.setStatus("APROVADO");
             submissao = submissaoDesafioRepository.save(submissao);
@@ -162,7 +180,51 @@ public class PlataformaService {
                 submissao.getUrlEntrega(), submissao.getStatus(), submissao.getDataSubmissao(),
                 xpGanho > 0 ? "Entrega aprovada: XP e competência gravados no seu perfil."
                         : "Esta entrega já tinha sido aprovada; o XP não é creditado de novo.",
-                xpGanho, talento.getNivelXp(), competenciaGravada);
+                xpGanho, talento.getNivelXp(), competenciaGravada, analiseSalva(submissao));
+    }
+
+    @Transactional
+    public SubmissaoResponseDTO reprovarEntrega(UsuarioAutenticado quem, Integer submissaoId) {
+        SubmissaoDesafio submissao = submissaoDesafioRepository.findById(submissaoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Submissao nao encontrada: " + submissaoId));
+        exigirAcessoAEntrega(quem, submissao);
+        if (Boolean.TRUE.equals(submissao.getXpCreditado())
+                || "APROVADO".equalsIgnoreCase(submissao.getStatus())) {
+            throw new IllegalStateException("Uma entrega aprovada não pode ser reprovada.");
+        }
+        submissao.setStatus("REPROVADO");
+        submissaoDesafioRepository.save(submissao);
+        Talento talento = submissao.getTalento();
+        return new SubmissaoResponseDTO(submissao.getId(), talento.getId(), submissao.getDesafio().getId(),
+                submissao.getUrlEntrega(), submissao.getStatus(), submissao.getDataSubmissao(),
+                "Entrega reprovada. O talento pode enviar uma nova entrega.", 0,
+                talento.getNivelXp(), null, analiseSalva(submissao));
+    }
+
+    private Map<String, Object> analiseSalva(SubmissaoDesafio submissao) {
+        Map<String, Object> analise = new LinkedHashMap<>();
+        if (submissao.getNotaIa() != null) analise.put("score", submissao.getNotaIa());
+        if (submissao.getFeedbackIa() != null) analise.put("feedback", submissao.getFeedbackIa());
+        return analise;
+    }
+
+    private void exigirAcessoAEntrega(UsuarioAutenticado quem, SubmissaoDesafio submissao) {
+        if (quem == null) {
+            throw new AcessoNegadoException("Autenticação necessária.");
+        }
+        if (quem.isAdmin()) return;
+        if (!quem.isRecrutador() || quem.recrutadorId() == null
+                || !temCandidaturaEmVagaDoRecrutador(submissao.getTalento().getId(), quem.recrutadorId())) {
+            throw new AcessoNegadoException("Esta entrega não pertence a uma candidatura das suas vagas.");
+        }
+    }
+
+    private boolean temCandidaturaEmVagaDoRecrutador(Integer talentoId, Integer recrutadorId) {
+        return candidaturaRepository.findByTalentoId(talentoId).stream()
+                .map(candidatura -> vagaRepository.findById(candidatura.getVagaId()).orElse(null))
+                .filter(Objects::nonNull)
+                .anyMatch(vaga -> vaga.getRecrutador() != null
+                        && recrutadorId.equals(vaga.getRecrutador().getId()));
     }
 
     /** Perfil completo do próprio talento (dados pessoais + currículo + moderação). */
@@ -259,20 +321,33 @@ public class PlataformaService {
                 .map(s -> {
                     Map<String, Object> m = new java.util.LinkedHashMap<>();
                     m.put("id", s.getId());
+                    m.put("desafioId", s.getDesafio() != null ? s.getDesafio().getId() : null);
                     m.put("desafio", s.getDesafio() != null ? s.getDesafio().getTitulo() : "");
                     m.put("status", s.getStatus());
-                    m.put("xpGanho", Boolean.TRUE.equals(s.getXpCreditado()) ? 25 : 0);
+                    m.put("url", s.getUrlEntrega());
+                    m.put("resumo", s.getResumo());
+                    m.put("notaIA", s.getNotaIa());
+                    m.put("feedbackIA", s.getFeedbackIa());
+                    m.put("xpGanho", Boolean.TRUE.equals(s.getXpCreditado()) && s.getDesafio() != null
+                            ? s.getDesafio().getXpRecompensa() : 0);
                     m.put("data", s.getDataSubmissao() != null ? s.getDataSubmissao().toString() : "");
                     return m;
                 })
                 .toList();
     }
 
-    /** Fila do admin: entregas que ainda esperam aprovação (é a aprovação que credita XP). */
+    /** Fila do admin ou do recrutador dono da vaga a que o talento se candidatou. */
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> submissoesPendentes() {
+    public List<Map<String, Object>> submissoesPendentes(UsuarioAutenticado quem) {
+        if (quem == null || (!quem.isAdmin() && !quem.isRecrutador())) {
+            throw new AcessoNegadoException("Apenas admin ou recrutador pode revisar entregas.");
+        }
         return submissaoDesafioRepository.findAll().stream()
-                .filter(s -> !Boolean.TRUE.equals(s.getXpCreditado()))
+                .filter(s -> "PENDENTE".equalsIgnoreCase(s.getStatus())
+                        && !Boolean.TRUE.equals(s.getXpCreditado()))
+                .filter(s -> quem.isAdmin()
+                        || (quem.recrutadorId() != null
+                        && temCandidaturaEmVagaDoRecrutador(s.getTalento().getId(), quem.recrutadorId())))
                 .map(s -> {
                     Map<String, Object> m = new java.util.LinkedHashMap<>();
                     m.put("id", s.getId());
@@ -281,7 +356,7 @@ public class PlataformaService {
                     m.put("desafioId", s.getDesafio() != null ? s.getDesafio().getId() : null);
                     m.put("desafio", s.getDesafio() != null ? s.getDesafio().getTitulo() : "");
                     m.put("url", s.getUrlEntrega());
-                    m.put("resumo", "");
+                    m.put("resumo", s.getResumo());
                     m.put("status", s.getStatus());
                     m.put("xp", s.getDesafio() != null ? s.getDesafio().getXpRecompensa() : 0);
                     m.put("data", s.getDataSubmissao() != null ? s.getDataSubmissao().toString() : "");
@@ -345,19 +420,28 @@ public class PlataformaService {
         return limpo.length() > max ? limpo.substring(0, max) : limpo;
     }
 
-    /** Contagem pública: talentos (contas reais ativas + demonstração), vagas e trilhas. */
+    /** Contagem pública, com os dados de demonstração apenas no perfil demo. */
     @Transactional(readOnly = true)
     public Map<String, Object> estatisticas() {
+        java.util.Set<Integer> idsTalentosDemo = demoMode
+                ? talentoRepository.findAll().stream()
+                .filter(t -> t.getEmail() != null && t.getEmail().endsWith("@exemplo.verdehubskills"))
+                .map(Talento::getId)
+                .collect(java.util.stream.Collectors.toSet())
+                : java.util.Set.of();
         long reais = usuarioRepository.findByPapelAndTalentoIdIsNotNull(Usuario.PAPEL_TALENTO).stream()
                 .filter(u -> Boolean.TRUE.equals(u.getAtivo()))
                 .filter(u -> !Boolean.TRUE.equals(u.getExclusaoSolicitada()))
+                .filter(u -> !idsTalentosDemo.contains(u.getTalentoId()))
                 .count();
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("reais", reais);
         m.put("vagas", vagaRepository.count());
         m.put("trilhas", trilhaRepository.count());
-        m.put("talentos", reais + 100); // 100 perfis de demonstração
-        m.put("ficticios", 100);
+        int ficticios = demoMode ? 100 : 0;
+        m.put("talentos", reais + ficticios);
+        m.put("ficticios", ficticios);
+        m.put("demonstracao", demoMode);
         return m;
     }
 
@@ -375,6 +459,30 @@ public class PlataformaService {
                 )).toList();
     }
 
+    @Transactional
+    public VagaDTO criarVaga(UsuarioAutenticado quem, CriarVagaRequestDTO request) {
+        if (quem == null || !quem.isRecrutador() || quem.recrutadorId() == null) {
+            throw new AcessoNegadoException("Somente o recrutador autenticado pode publicar uma vaga.");
+        }
+        Recrutador recrutador = recrutadorRepository.findById(quem.recrutadorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Empresa recrutadora não encontrada."));
+        String modalidade = request.modalidade().trim().toLowerCase(Locale.ROOT);
+        if (!List.of("presencial", "híbrido", "hibrido", "remoto").contains(modalidade)) {
+            throw new IllegalArgumentException("Modalidade inválida: use presencial, híbrido ou remoto.");
+        }
+        if ("hibrido".equals(modalidade)) modalidade = "híbrido";
+
+        Vaga vaga = new Vaga();
+        vaga.setRecrutador(recrutador);
+        vaga.setTituloCargo(request.titulo().trim());
+        vaga.setMunicipio(request.municipio().trim());
+        vaga.setModalidade(modalidade);
+        vaga.setStatus("ATIVA");
+        vaga = vagaRepository.save(vaga);
+        return new VagaDTO(vaga.getId(), vaga.getTituloCargo(), recrutador.getNomeEmpresa(),
+                vaga.getMunicipio(), vaga.getModalidade(), vaga.getStatus(), recrutador.getId());
+    }
+
     public List<RankingItemDTO> listarRanking(Integer vagaId) {
         vagaRepository.findById(vagaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vaga nao encontrada com id: " + vagaId));
@@ -388,13 +496,13 @@ public class PlataformaService {
                     .map(c -> new CompetenciaDTO(c.getId(), c.getNomeCompetencia(), c.getCategoria(),
                             c.getProficiencia()))
                     .toList();
+            int trilhasConcluidas = talentoTrilhaRepository.findByTalentoId(talento.getId()).size();
             ranking.add(new RankingItemDTO(0, talento.getCodigoAnonimo(), talento.getMunicipio(),
                     talento.getNivelXp(), Math.round(match * 10.0) / 10.0, talento.getId(), candidatou,
-                    0.0, competencias, competencias.size(), null));
+                    0.0, competencias, trilhasConcluidas, null));
         }
-        // Quem se candidatou à vaga vem primeiro: é a triagem real.
-        ranking.sort(Comparator.comparing(RankingItemDTO::candidatou).reversed()
-                .thenComparing(Comparator.comparingDouble(RankingItemDTO::match).reversed()));
+        ranking.sort(Comparator.comparingDouble(RankingItemDTO::match).reversed()
+                .thenComparing(Comparator.comparingInt(RankingItemDTO::trilhasConcluidas).reversed()));
         List<RankingItemDTO> finalRanking = new ArrayList<>();
         for (int i = 0; i < ranking.size(); i++) {
             RankingItemDTO item = ranking.get(i);
@@ -406,14 +514,6 @@ public class PlataformaService {
     }
 
     public List<DesafioDTO> listarDesafios() {
-        List<SubmissaoDesafio> submissoes = submissaoDesafioRepository.findAll();
-        Map<Integer, String> statusPorDesafio = new HashMap<>();
-        for (SubmissaoDesafio s : submissoes) {
-            if (s.getDesafio() != null) {
-                statusPorDesafio.put(s.getDesafio().getId(), s.getStatus());
-            }
-        }
-
         return desafioRepository.findAllByOrderByIdAsc()
                 .stream()
                 .map(d -> new DesafioDTO(
@@ -424,8 +524,16 @@ public class PlataformaService {
                         d.getNivelDificuldade(),
                         d.getXpRecompensa(),
                         d.getDescricao(),
-                        statusPorDesafio.getOrDefault(d.getId(), "PENDENTE")
+                        "PENDENTE"
                 ))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TrilhaDTO> listarTrilhas() {
+        return trilhaRepository.findAll().stream()
+                .sorted(Comparator.comparing(Trilha::getId))
+                .map(trilha -> new TrilhaDTO(trilha.getId(), trilha.getTitulo(), trilha.getCategoria()))
                 .toList();
     }
 
@@ -436,10 +544,15 @@ public class PlataformaService {
         Desafio desafio = desafioRepository.findById(request.desafioId())
                 .orElseThrow(() -> new ResourceNotFoundException("Desafio nao encontrado com id: " + request.desafioId()));
 
+        Map<String, Object> analise = validacaoIaService.analisar(
+                desafio.getId(), request.resumo(), request.urlEntrega());
         SubmissaoDesafio submissao = new SubmissaoDesafio();
         submissao.setTalento(talento);
         submissao.setDesafio(desafio);
         submissao.setUrlEntrega(request.urlEntrega().trim());
+        submissao.setResumo(request.resumo() == null ? "" : limitar(request.resumo(), 5000));
+        submissao.setNotaIa(analise.get("score") instanceof Number score ? score.intValue() : null);
+        submissao.setFeedbackIa(String.valueOf(analise.getOrDefault("feedback", "")));
         submissao.setStatus("PENDENTE");
         submissao.setDataSubmissao(OffsetDateTime.now());
 
@@ -455,7 +568,8 @@ public class PlataformaService {
                 "Entrega recebida. O XP entra no seu perfil depois da validação.",
                 0,
                 talento.getNivelXp(),
-                null
+                null,
+                analise
         );
     }
 
@@ -581,5 +695,25 @@ public class PlataformaService {
                 talento.getMunicipio(),
                 "Dados de contato liberados com sucesso para agendamento."
         );
+    }
+
+    /**
+     * Data de nascimento é opcional, mas quando vem precisa ser real e a pessoa precisa ter
+     * 16 anos completos. Formato: AAAA-MM-DD. Vale para o servidor, não só para a tela.
+     */
+    static void validarNascimento(String dataNascimento) {
+        if (dataNascimento == null || dataNascimento.isBlank()) return;
+        LocalDate nascimento;
+        try {
+            nascimento = LocalDate.parse(dataNascimento.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Data de nascimento invalida: use AAAA-MM-DD.");
+        }
+        if (nascimento.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Data de nascimento nao pode estar no futuro.");
+        }
+        if (Period.between(nascimento, LocalDate.now()).getYears() < IDADE_MINIMA) {
+            throw new IllegalArgumentException("E preciso ter pelo menos " + IDADE_MINIMA + " anos para usar a plataforma.");
+        }
     }
 }

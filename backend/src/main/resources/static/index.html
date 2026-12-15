@@ -12,11 +12,11 @@
   <meta property="og:description" content="Competência comprovada, triagem às cegas e XP por entrega aprovada. Empregabilidade sem currículo tradicional." />
   <meta property="og:locale" content="pt_BR" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2310b981'/%3E%3Cpath d='M12 4L3 8.5l9 4.5 9-4.5L12 4z' fill='%230b1220'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=46" />
+  <link rel="stylesheet" href="styles.css?v=50" />
 </head>
 <body>
   <a href="#main" class="skip-link">Pular para o conteúdo</a>
@@ -39,15 +39,15 @@
       <nav class="mainnav" id="nav-principal" aria-label="Navegação principal">
         <button data-nav="landing" data-role="public" class="ativo" onclick="navegar('landing')">Plataforma</button>
         <button data-nav="talento" data-role="talento" class="hidden" onclick="navegar('talento')">Meu painel</button>
-        <button data-nav="arena" data-role="talento" class="hidden" onclick="navegar('arena')">Minhas trilhas</button>
-        <button data-nav="vagas-sec" data-role="talento" class="hidden" onclick="navegar('vagas-sec')">Vagas</button>
+        <button data-nav="arena" data-role="public" onclick="navegar('arena')">Trilhas e desafios</button>
+        <button data-nav="vagas-sec" data-role="public" onclick="navegar('vagas-sec')">Vagas</button>
         <button data-nav="candidaturas-sec" data-role="talento" class="hidden" onclick="navegar('candidaturas-sec')">Candidaturas</button>
         <button data-nav="recrutador" data-role="recrutador" class="hidden" onclick="navegar('recrutador')">Área do Recrutador</button>
         <button data-nav="admin" data-role="admin" class="hidden" onclick="navegar('admin')">Admin</button>
       </nav>
 
       <div class="topbar-actions">
-        <button id="btn-menu-mobile" class="btn-header" onclick="alternarMenuMobile()" aria-label="Abrir menu" style="display:none">☰</button>
+        <button id="btn-menu-mobile" class="btn-header" onclick="alternarMenuMobile()" aria-label="Abrir menu" aria-expanded="false" style="display:none">☰</button>
         <button class="icon-btn" title="Notificações" onclick="toggleNotif()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
@@ -91,240 +91,145 @@
   <main class="container" id="main">
     <div id="toast-area" role="status" aria-live="polite"></div>
 
-    <!-- ========================================================= -->
-    <!-- 1. LANDING PAGE                                           -->
-    <!-- ========================================================= -->
-    <section id="landing" class="view-section">
-      <div class="hero-panel">
-        <div class="hero-grid">
-          <div class="hero-left">
-            <span class="eyebrow-pill">✦ QUALQUER CIDADE · QUALQUER EMPRESA · TRIAGEM ÀS CEGAS</span>
-            <h1>Empregabilidade Real<br /><span>sem Currículo Tradicional.</span></h1>
-            <p class="hero-lead">
-              Substitua o currículo por micro-desafios práticos validados em competências técnicas, verdes e sócio-emocionais.
-            </p>
-            <div class="hero-footnote-box">
-              <span class="footnote-icon" aria-hidden="true">◈</span>
-              <p class="hero-footnote">
-                Seu potencial vale mais que um currículo.<br />
-                Competências reais. Oportunidades em qualquer cidade.
-              </p>
-            </div>
+
+    <section id="landing" class="view-section landing-page">
+      <div class="saas-hero">
+        <div class="saas-hero-copy">
+          <span class="saas-eyebrow">
+            <span aria-hidden="true"></span>
+            Empregabilidade verde e digital
+          </span>
+          <h1>Seu talento.<br/>Seu impacto.<br/><span>Seu próximo passo.</span></h1>
+          <p>Transforme o que você sabe fazer em oportunidades reais na tecnologia, com uma plataforma feita para você evoluir.</p>
+          <div class="saas-hero-actions">
+            <button class="btn-primary-lg" onclick="abrirModalCadastro()">Começar agora — é grátis</button>
+            <button class="btn-secondary-lg" onclick="navegar('vagas-sec')">Ver vagas</button>
           </div>
-
-          <!-- Composição Holográfica Futurista com Radar Central -->
-          <div class="hero-holo-stage composicao-flutuante">
-            <div class="holo-backdrop-glow" aria-hidden="true"></div>
-
-            <div class="mini-card-flutuante mf-1">
-              <span class="mf-kicker">Seu talento, na prática</span>
-              <strong>Desafio Concluído</strong>
-              <span>Mapeie o impacto ambiental</span>
-              <em>+35 XP · Competência Validada</em>
+          <div class="saas-proof-row">
+            <span>Aprenda no seu ritmo</span>
+            <span>Entrega prática</span>
+            <span>Acesso à plataforma</span>
+          </div>
+        </div>
+        <div class="saas-hero-visual" aria-label="Demonstração fictícia do painel Skill Match, sem dados de uma pessoa real">
+          <div class="saas-dashboard saas-skillmatch-demo">
+            <div class="saas-dashboard-bar">
+              <div class="saas-window-dots"><i></i><i></i><i></i></div>
+              <span>Demonstração visual · dados fictícios</span>
+              <span class="saas-live">Skill Match</span>
             </div>
-
-            <div class="mini-card-flutuante mf-2">
-              <div class="mf-ai-row">
-                <span class="ai-spark">✦</span>
+            <div class="saas-demo-match">
+              <div class="saas-demo-ring" role="img" aria-label="Exemplo fictício: 95,5 por cento de Skill Match">
                 <div>
-                  <strong>IA Validado por Gemini</strong>
-                  <span>Pré-validação pelos critérios</span>
+                  <strong>95,5%</strong>
+                  <span>de Skill Match</span>
                 </div>
               </div>
-            </div>
-
-            <div class="mini-card-flutuante mf-3">
-              <span class="tag-tech">Code</span>
-              <span class="tag-tech">Data</span>
-              <span class="tag-tech">ESG</span>
-            </div>
-
-            <div class="holo-radar-frame">
-              <div class="holo-frame-header">
-                <span class="widget-kicker">MAPA HOLOGRÁFICO · TEMPO REAL</span>
-                <span class="holo-live-badge">● ATIVO</span>
-              </div>
-              <div class="radar-fixo">
-                <svg viewBox="0 0 240 220" role="img" aria-label="Mapa de competências fixo com cinco eixos: comunicação, eficiência energética, organização, resolução de problemas e análise de dados">
-                  <polygon class="radar-grade" points="120,18 216,88 179,200 61,200 24,88" />
-                  <polygon class="radar-grade" points="120,47 189,97 163,178 77,178 51,97" />
-                  <polygon class="radar-grade" points="120,75 162,106 147,155 93,155 78,106" />
-                  <polygon class="radar-grade" points="120,103 135,114 128,133 112,133 105,114" />
-                  <line class="radar-eixo" x1="120" y1="110" x2="120" y2="18" />
-                  <line class="radar-eixo" x1="120" y1="110" x2="216" y2="88" />
-                  <line class="radar-eixo" x1="120" y1="110" x2="179" y2="200" />
-                  <line class="radar-eixo" x1="120" y1="110" x2="61" y2="200" />
-                  <line class="radar-eixo" x1="120" y1="110" x2="24" y2="88" />
-                  <polygon class="radar-area" points="120,34 194,93 165,180 76,190 44,99" />
-                  <g class="radar-pontos">
-                    <circle cx="120" cy="34" r="3.4" /><circle cx="194" cy="93" r="3.4" />
-                    <circle cx="165" cy="180" r="3.4" /><circle cx="76" cy="190" r="3.4" />
-                    <circle cx="44" cy="99" r="3.4" />
-                  </g>
-                  <g class="radar-rotulos">
-                    <text x="120" y="12" text-anchor="middle">Comunicação</text>
-                    <text x="222" y="86" text-anchor="end">Eficiência energética</text>
-                    <text x="186" y="206" text-anchor="end">Organização</text>
-                    <text x="54" y="220" text-anchor="start">Resolução de problemas</text>
-                    <text x="18" y="86" text-anchor="start">Análise de dados</text>
-                  </g>
-                </svg>
-              </div>
-              <div class="holo-frame-footer">
-                <span>01 Aprenda</span>
-                <span class="holo-sep">→</span>
-                <span class="active-step">02 Comprove</span>
-                <span class="holo-sep">→</span>
-                <span>03 Conecte</span>
+              <div class="saas-demo-summary">
+                <small>EXEMPLO ILUSTRATIVO</small>
+                <h2>Competências validadas na prática</h2>
+                <p>Trilhas e desafios ajudam a demonstrar habilidades para oportunidades.</p>
+                <span>Visão demonstrativa, sem perfil pessoal</span>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- 4 Cards HUD de Métricas -->
-        <div class="kpi-4-grid">
-          <div class="kpi-card hud-card">
-            <div class="hud-icon green">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                <circle cx="9" cy="7" r="4"></circle>
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-              </svg>
+            <div class="saas-demo-achievements" aria-label="Exemplo de indicadores de progresso">
+              <article><span>Trilhas concluídas</span><strong>6 de 14</strong><small>Exemplo ilustrativo</small></article>
+              <article><span>Experiência</span><strong>290 XP</strong><small>Pontos por desafios</small></article>
+              <article><span>Evidências práticas</span><strong>Desafios aprovados</strong><small>Competências comprovadas</small></article>
             </div>
-            <div class="hud-info">
-              <strong id="kpi-talentos">100</strong>
-              <span>Talentos ativos</span>
-            </div>
-            <svg class="hud-sparkline" width="54" height="24" viewBox="0 0 54 24" fill="none">
-              <path d="M2 20 L14 14 L26 16 L38 7 L52 3" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-
-          <div class="kpi-card hud-card">
-            <div class="hud-icon cyan">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="18" cy="5" r="3"></circle>
-                <circle cx="6" cy="12" r="3"></circle>
-                <circle cx="18" cy="19" r="3"></circle>
-                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-              </svg>
-            </div>
-            <div class="hud-info">
-              <strong>14</strong>
-              <span>Trilhas Disponíveis</span>
-            </div>
-            <span class="hud-tag">3 EIXOS</span>
-          </div>
-
-          <div class="kpi-card hud-card">
-            <div class="hud-ring" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 38 38">
-                <circle cx="19" cy="19" r="15" fill="none" stroke="rgba(52,211,153,0.18)" stroke-width="3.5"/>
-                <circle cx="19" cy="19" r="15" fill="none" stroke="#34d399" stroke-width="3.5" stroke-dasharray="90 95" stroke-linecap="round" transform="rotate(-90 19 19)"/>
-              </svg>
-            </div>
-            <div class="hud-info">
-              <strong id="kpi-top-match">95,5%</strong>
-              <span>Maior Skill Match (Vaga 10)</span>
-            </div>
-          </div>
-
-          <div class="kpi-card hud-card">
-            <div class="hud-icon cyan">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-              </svg>
-            </div>
-            <div class="hud-info">
-              <strong id="kpi-vagas">20</strong>
-              <span>Vagas ativas</span>
-            </div>
-            <span class="live-radar-dot" title="Tempo real"></span>
           </div>
         </div>
       </div>
 
-      <!-- Faixa Ticker Futurista -->
-      <div class="faixa-trilhas" aria-hidden="true">
-        <div class="faixa-trilhas-inner">
-          Eficiência Energética  ·  Energia Solar  ·  Dados & ESG  ·  Economia Circular  ·  Smart Grids  ·  Mobilidade Sustentável  ·  Agricultura Urbana  ·  Governança e Impacto  · 
-          Eficiência Energética  ·  Energia Solar  ·  Dados & ESG  ·  Economia Circular  ·  Smart Grids  ·  Mobilidade Sustentável  ·  Agricultura Urbana  ·  Governança e Impacto  · 
+      <div class="saas-stats" aria-label="Indicadores reais da plataforma">
+        <article><span class="stat-icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><strong id="kpi-talentos">100</strong><small>Talentos ativos</small></div></article>
+        <article><span class="stat-icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/></svg></span><div><strong>14</strong><small>Trilhas disponíveis</small></div></article>
+        <article><span class="stat-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong id="kpi-top-match">95,5%</strong><small>Maior Skill Match</small></div></article>
+        <article><span class="stat-icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><div><strong id="kpi-vagas">20</strong><small>Vagas disponíveis</small></div></article>
+      </div>
+
+      <div class="saas-section">
+        <div class="saas-section-heading">
+          <span>O mercado mudou</span>
+          <h2>A forma de contratar também.</h2>
+        </div>
+        <div class="saas-model-grid">
+          <article class="saas-model-card muted-model">
+            <div class="saas-card-label">Modelo tradicional</div>
+            <ul>
+              <li>Um currículo não conta a história inteira.</li>
+              <li>Experiências podem não representar competências.</li>
+              <li>Formação não demonstra habilidades práticas.</li>
+            </ul>
+          </article>
+          <article class="saas-model-card active-model">
+            <div class="saas-card-label">O que você entrega</div>
+            <ul>
+              <li>Competências verificáveis por entrega aprovada.</li>
+              <li>Projetos práticos e evidências concretas.</li>
+              <li>Demonstração de habilidades e evolução profissional.</li>
+            </ul>
+          </article>
         </div>
       </div>
 
-      <!-- Título + Subtítulo perfeitamente alinhados -->
-      <div class="section-head-row">
-        <h2>O que você sabe abre portas.</h2>
-        <p class="muted-right">Do potencial à oportunidade, sem barreiras.</p>
-      </div>
-
-      <div class="split-2-grid">
-        <div class="surface-card">
-          <div class="card-top-row">
-            <div>
-              <h3>Seu mapa de competências</h3>
-              <p class="muted">Habilidades reais, validadas na prática.</p>
-            </div>
-            <span class="scale-pill">ESCALA 0–100</span>
-          </div>
-          <div class="radar-wrap" id="radar-landing"></div>
-          <div class="card-bottom-line">
-            <span class="dot-green-label">● Competências validadas</span>
-            <button class="link-green" onclick="navegar('talento')">Abrir painel →</button>
-          </div>
+      <div class="saas-section">
+        <div class="saas-section-heading saas-section-centered">
+          <span>Como funciona</span>
+          <h2>Do potencial à oportunidade. Na prática.</h2>
+          <p>Quatro etapas simples, com prova de trabalho em cada avanço.</p>
         </div>
-
-        <div class="surface-card featured-glow-card">
-          <div class="card-top-row">
-            <span class="muted-caps">VAGA EM DESTAQUE · QUALQUER CIDADE</span>
-            <span class="pill-green-soft">Seleção às cegas</span>
-          </div>
-          <h3 class="job-title-lg">Técnico em Eficiência Energética & Solar</h3>
-          <p class="muted">O match acontece pelas suas competências validadas, não pelo seu CV.</p>
-          <div class="chip-row">
-            <span class="chip-blue">Eficiência Energética</span>
-            <span class="chip-blue">Energia Solar</span>
-            <span class="chip-green">Resolução de Problemas</span>
-          </div>
-          <div class="card-bottom-line spacer-top">
-            <span class="muted-sm">Identidade preservada. Talento em primeiro lugar.</span>
-            <button class="link-green" onclick="navegar('vagas-sec')">Ver vagas →</button>
-          </div>
+        <div class="saas-steps">
+          <article><div class="step-number">01</div><div class="step-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></div><h3>Crie seu perfil</h3><p>Organize seus dados e informe o que você sabe fazer.</p></article>
+          <article><div class="step-number">02</div><div class="step-icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/></svg></div><h3>Escolha sua trilha</h3><p>Aprenda no seu ritmo em trilhas curtas por área.</p></article>
+          <article><div class="step-number">03</div><div class="step-icon"><svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div><h3>Mostre na prática</h3><p>Envie uma entrega real em um micro-desafio.</p></article>
+          <article><div class="step-number">04</div><div class="step-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Valide e dê match</h3><p>Competências aprovadas sustentam seu ranking às cegas.</p></article>
         </div>
       </div>
 
-      <div class="section-head-row">
+      <div class="saas-section saas-ranking-section">
+        <div class="saas-ranking-copy">
+          <span>Ranking transparente</span>
+          <h2>O talento aparece.<br/><em>Os rótulos, não.</em></h2>
+          <p>A triagem começa pelo código, pelas competências validadas e pelas evidências. Nome, foto, gênero e CEP ficam ocultos até a entrevista ser solicitada.</p>
+          <button class="btn-secondary-lg" onclick="navegar('vagas-sec')">Conhecer as oportunidades</button>
+        </div>
+        <div class="saas-ranking-panel">
+          <div class="saas-ranking-head"><strong>Top talentos validados</strong><span>Skill Match</span></div>
+          <div class="saas-ranking-row"><b>01</b><div class="rank-avatar">087</div><div class="rank-main"><strong>TALENTO-#087</strong><small>Organização · Comunicação</small><div class="rank-bar"><span style="width:95.5%"></span></div></div><strong class="rank-score">95,5%</strong></div>
+          <div class="saas-ranking-row"><b>02</b><div class="rank-avatar">042</div><div class="rank-main"><strong>TALENTO-#042</strong><small>Resolução · Energia · Dados</small><div class="rank-bar"><span style="width:86.7%"></span></div></div><strong class="rank-score">86,7%</strong></div>
+          <div class="saas-ranking-row"><b>03</b><div class="rank-avatar">115</div><div class="rank-main"><strong>TALENTO-#115</strong><small>Automação · Energia Solar</small><div class="rank-bar"><span style="width:86.5%"></span></div></div><strong class="rank-score">86,5%</strong></div>
+        </div>
+      </div>
+
+      <div class="saas-section">
+        <div class="saas-section-heading">
+          <span>Trilhas e oportunidades</span>
+          <h2>Pequenas entregas. Grandes caminhos.</h2>
+        </div>
+        <div class="saas-tracks-grid">
+          <article><div class="track-icon"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div><small>TECH & DADOS</small><h3>Frontend & dados</h3><p>Trilhas práticas para organizar, analisar e comunicar dados.</p><button onclick="navegar('arena')">Ver trilhas</button></article>
+          <article><div class="track-icon"><svg viewBox="0 0 24 24"><path d="M3 12h18M12 3v18"/><circle cx="12" cy="12" r="9"/></svg></div><small>ECONOMIA VERDE</small><h3>Energia & automação</h3><p>Eficiência energética, smart grids e soluções sustentáveis.</p><button onclick="navegar('arena')">Ver trilhas</button></article>
+          <article><div class="track-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></svg></div><small>OPERAÇÕES</small><h3>Dados & sustentabilidade</h3><p>Indicadores ESG, economia circular e impacto local.</p><button onclick="navegar('arena')">Ver trilhas</button></article>
+        </div>
+      </div>
+
+      <div class="saas-final-cta">
         <div>
-          <h2>Como funciona na prática</h2>
-          <p class="muted">Fluxo completo da plataforma: Trilha → Desafio → Validação → Skill Match → Triagem às cegas → Entrevista.</p>
+          <span>Seu próximo passo começa aqui</span>
+          <h2>O futuro precisa de talento.<br/>Seu talento precisa de espaço.</h2>
+          <p>Comece agora e transforme competências em oportunidades reais.</p>
         </div>
-      </div>
-
-      <div class="grid-3">
-        <div class="surface-card">
-          <span class="pill-green-soft">01 · APRENDA</span>
-          <h3 style="margin-top:12px">Trilhas curtas e objetivas</h3>
-          <p class="muted">Escolha entre Economia Verde, Tech & Dados ou Comunicação e Resolução de Problemas (2h a 4h por trilha).</p>
-        </div>
-        <div class="surface-card">
-          <span class="pill-blue-soft">02 · COMPROVE</span>
-          <h3 style="margin-top:12px">Micro-desafios com validação</h3>
-          <p class="muted">Envie sua entrega prática com URL. A entrega é pré-validada pelos critérios do desafio; competência comprovada soma XP.</p>
-        </div>
-        <div class="surface-card">
-          <span class="pill-green-soft">03 · CONECTE</span>
-          <h3 style="margin-top:12px">Ranking às cegas por Skill Match</h3>
-          <p class="muted">Seu match é a média das proficiências validadas. O recrutador avalia apenas código, cidade, XP e evidências antes de pedir entrevista.</p>
+        <div class="saas-final-actions">
+          <button class="btn-primary-lg" onclick="abrirModalCadastro()">Quero começar com talento</button>
+          <button class="btn-secondary-lg" onclick="abrirModalLogin('recrutador')">Sou empresa. Quero conectar</button>
         </div>
       </div>
     </section>
 
-    <!-- ========================================================= -->
-    <!-- 2. PAINEL DO TALENTO                                      -->
-    <!-- ========================================================= -->
+
+
+
     <section id="talento" class="view-section hidden">
       <div class="page-header-row">
         <div>
@@ -346,7 +251,7 @@
         </div>
       </div>
 
-      <!-- Conta nova: currículo e primeiro passo. Só aparece para quem acabou de se cadastrar. -->
+
       <div class="surface-card hidden" id="boas-vindas-novo" style="margin-bottom:18px">
         <div class="card-top-row">
           <div>
@@ -379,7 +284,7 @@
       </div>
 
       <div class="talento-layout">
-        <!-- Coluna Esquerda: Mapa de Competências & XP -->
+
         <div class="surface-card">
           <div class="card-top-row">
             <div>
@@ -390,7 +295,6 @@
           </div>
 
           <div class="radar-wrap" id="radar-talento"></div>
-
           <div class="mini-3-grid" id="scores-categorias"></div>
 
           <div class="xp-block">
@@ -414,7 +318,7 @@
           </div>
         </div>
 
-        <!-- Coluna Direita: Vagas que combinam -->
+
         <div>
           <div class="col-header-row">
             <div>
@@ -454,9 +358,9 @@
       </div>
     </section>
 
-    <!-- ========================================================= -->
-    <!-- 3. ARENA DE DESAFIOS PRÁTICOS                             -->
-    <!-- ========================================================= -->
+
+
+
     <section id="arena" class="view-section hidden">
       <div class="breadcrumb-line">MINHAS TRILHAS / APRENDIZADO NA PRÁTICA</div>
       <div class="page-header-row">
@@ -547,10 +451,11 @@
           <p class="muted-sm" style="margin-top:12px">A pré-validação confere os critérios do desafio; o XP entra depois da validação.</p>
         </div>
 
-        <aside class="surface-card drawer-panel" id="drawer-desafio">
+        <aside class="surface-card drawer-panel" id="drawer-desafio" aria-labelledby="drawer-titulo">
           <div class="card-top-row">
             <span class="kicker-blue" id="drawer-kicker">ENTREGA DO DESAFIO 102</span>
             <span class="badge-xp" id="drawer-xp">+35 XP</span>
+            <button type="button" class="btn-outline-sm" id="drawer-fechar-mobile" onclick="fecharDesafioModal()" aria-label="Fechar desafio">Fechar</button>
           </div>
           <h2 style="margin:6px 0 4px" id="drawer-titulo">Envie sua solução</h2>
           <p class="muted-sm">Mostre como você aplica o que aprendeu na prática.</p>
@@ -569,27 +474,37 @@
             <ol class="compact-steps" id="drawer-passos"></ol>
           </div>
 
-          <div class="drawer-section">
-            <label for="drawer-texto">Resumo da sua entrega</label>
-            <textarea id="drawer-texto" rows="4" placeholder="Descreva as ações propostas, métricas e resultados encontrados..."></textarea>
+          <div id="challenge-submit-auth" class="drawer-box" style="margin-top:14px">
+            <strong>Entre ou crie uma conta de talento para enviar uma entrega.</strong>
+            <p class="muted-sm" style="margin:6px 0 12px">O catálogo pode ser consultado publicamente; o envio e a validação ficam disponíveis após o cadastro.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn-primary-sm" onclick="abrirModalCadastro()">Criar conta de talento</button>
+              <button class="btn-outline-sm" onclick="abrirModalLogin('talento')">Entrar como talento</button>
+            </div>
           </div>
+          <div id="challenge-submit-form" class="hidden">
+            <div class="drawer-section">
+              <label for="drawer-texto">Resumo da sua entrega</label>
+              <textarea id="drawer-texto" rows="4" placeholder="Descreva as ações propostas, métricas e resultados encontrados..."></textarea>
+            </div>
 
-          <div class="drawer-section">
-            <label for="drawer-url">Link da entrega (GitHub, Drive, Planilha ou PDF) *</label>
-            <input id="drawer-url" type="url" placeholder="https://github.com/talento/impacto-ambiental" />
+            <div class="drawer-section">
+              <label for="drawer-url">Link da entrega (GitHub, Drive, Planilha ou PDF) *</label>
+              <input id="drawer-url" type="url" placeholder="https://github.com/talento/impacto-ambiental" />
+            </div>
+
+            <button class="btn-outline-sm" style="width:100%;margin-bottom:10px" onclick="validarComIA()">Pré-validar com IA</button>
+            <div id="ia-resultado"></div>
+            <button class="btn-primary-full" onclick="enviarDrawer()">Enviar para Validação</button>
           </div>
-
-          <button class="btn-outline-sm" style="width:100%;margin-bottom:10px" onclick="validarComIA()">🤖 Pré-validar com IA</button>
-          <div id="ia-resultado"></div>
-          <button class="btn-primary-full" onclick="enviarDrawer()">Enviar para Validação</button>
           <p class="muted-sm" style="margin-top:8px;text-align:center">Pré-validação automática pelos critérios do desafio.</p>
         </aside>
       </div>
     </section>
 
-    <!-- ========================================================= -->
-    <!-- 4. CATÁLOGO DE VAGAS                                      -->
-    <!-- ========================================================= -->
+
+
+
     <section id="vagas-sec" class="view-section hidden">
       <div class="page-header-row">
         <div>
@@ -625,9 +540,9 @@
       <div id="vaga-detalhe"></div>
     </section>
 
-    <!-- ========================================================= -->
-    <!-- 5. MINHAS CANDIDATURAS                                    -->
-    <!-- ========================================================= -->
+
+
+
     <section id="candidaturas-sec" class="view-section hidden">
       <div class="page-header-row">
         <div>
@@ -641,9 +556,9 @@
       <div id="candidaturas"></div>
     </section>
 
-    <!-- ========================================================= -->
-    <!-- 6. ÁREA DO RECRUTADOR                                     -->
-    <!-- ========================================================= -->
+
+
+
     <section id="recrutador" class="view-section hidden">
       <div class="page-header-row">
         <div>
@@ -729,7 +644,6 @@
             </div>
             <button class="btn-primary-sm" onclick="trocarAbaRecrutador('triagem')">Abrir triagem às cegas →</button>
           </div>
-          <div id="candidaturas-recrutador-visao" style="margin-top:12px"></div>
           <div id="ranking-resumo" style="margin-top:12px"></div>
           <div style="margin-top:18px">
             <h3>Auditoria anti-viés da triagem às cegas</h3>
@@ -765,7 +679,7 @@
           <div class="card-top-row">
             <div>
               <h3>Entregas esperando aprovação</h3>
-              <p class="muted-sm">Aprovar aqui é o que credita o XP e grava a competência no perfil do talento.</p>
+              <p class="muted-sm">Revise o resumo e a entrega. Recrutadores só veem entregas de talentos candidatos às próprias vagas; aprovar credita XP e competência.</p>
             </div>
             <button class="btn-outline-sm" onclick="carregarFilaEntregas()">Atualizar</button>
           </div>
@@ -785,7 +699,7 @@
       <div id="rtab-nova-vaga" class="rtab-pane hidden">
         <div class="surface-card" style="max-width:640px">
           <h3>Publicar nova vaga</h3>
-          <p class="muted-sm">Cadastre uma oportunidade para receber candidatos ranqueados por Skill Match.</p>
+          <p class="muted-sm">A vaga será publicada pela empresa vinculada à sua conta e ficará disponível para candidatura.</p>
           <label for="nv-titulo">Título da vaga *</label>
           <input id="nv-titulo" placeholder="Ex.: Técnico em Eficiência Energética & Solar" />
           <label for="nv-empresa">Empresa</label>
@@ -805,10 +719,42 @@
       </div>
     </section>
 
-    <!-- ========================================================= -->
-    <!-- 7. PAINEL DO ADMINISTRADOR                                -->
-    <!-- ========================================================= -->
+
+
+
     <section id="admin" class="view-section hidden">
+      <div class="page-header-row" style="margin-top:16px">
+        <div>
+          <span class="kicker-blue">ADMINISTRAÇÃO DA PLATAFORMA</span>
+          <h1>Painel do administrador</h1>
+          <p class="muted">Acesse cada área de gestão separadamente, sem concentrar todas as filas numa única tela.</p>
+        </div>
+        <button class="btn-primary-sm" onclick="navegar('admin-gestao')">Abrir gestão da plataforma →</button>
+      </div>
+      <div class="grid-3" style="margin-top:16px">
+        <div class="surface-card"><h3>Candidaturas e resultados</h3><p class="muted-sm">Acompanhe candidaturas e seus status de seleção.</p></div>
+        <div class="surface-card"><h3>Talentos</h3><p class="muted-sm">Modere perfis e consulte os talentos aprovados.</p></div>
+        <div class="surface-card"><h3>Vagas e acessos</h3><p class="muted-sm">Consulte vagas e gerencie as contas de recrutadores.</p></div>
+      </div>
+    </section>
+
+    <section id="admin-gestao" class="view-section hidden">
+      <div class="page-header-row" style="margin-top:16px">
+        <div>
+          <span class="kicker-blue">GESTÃO DA PLATAFORMA</span>
+          <h1>Candidaturas, talentos, vagas e acessos</h1>
+          <p class="muted">As listas de gestão ficam separadas por área. A triagem continua sem dados pessoais antes da entrevista.</p>
+        </div>
+        <button class="btn-outline-sm" onclick="navegar('admin')">Voltar ao painel</button>
+      </div>
+      <div class="recruiter-tabs admin-tabs">
+        <button class="tab-pill ativo" data-atab="candidaturas" onclick="trocarAbaAdmin('candidaturas')">Candidaturas e resultados</button>
+        <button class="tab-pill" data-atab="talentos" onclick="trocarAbaAdmin('talentos')">Talentos</button>
+        <button class="tab-pill" data-atab="vagas" onclick="trocarAbaAdmin('vagas')">Vagas</button>
+        <button class="tab-pill" data-atab="acessos" onclick="trocarAbaAdmin('acessos')">Acessos e recrutadores</button>
+      </div>
+
+      <div id="admin-tab-candidaturas" class="admin-tab-pane">
       <div class="surface-card" style="margin-top:16px">
         <div class="card-top-row">
           <div>
@@ -819,6 +765,19 @@
         </div>
         <div id="candidaturas-recebidas-admin" style="margin-top:12px"><p class="muted-sm">Carregando as candidaturas…</p></div>
       </div>
+      </div>
+
+      <div id="admin-tab-vagas" class="admin-tab-pane hidden">
+        <div class="surface-card" style="margin-top:16px">
+          <div class="card-top-row">
+            <div><h3>Vagas publicadas</h3><p class="muted-sm">Consulta das vagas disponíveis na plataforma.</p></div>
+            <button class="btn-outline-sm" onclick="carregarVagasAdmin()">Atualizar</button>
+          </div>
+          <div id="admin-vagas-lista" style="margin-top:12px"><p class="muted-sm">Carregando as vagas…</p></div>
+        </div>
+      </div>
+
+      <div id="admin-tab-acessos" class="admin-tab-pane hidden">
       <div class="page-header-row">
         <div>
           <span class="kicker-blue">ADMINISTRAÇÃO DA PLATAFORMA</span>
@@ -849,7 +808,10 @@
               <div><label for="admin-telefone">Telefone / WhatsApp</label>
                 <input id="admin-telefone" type="tel" placeholder="(51) 3333-0000" /></div>
               <div><label for="admin-cnpj">CNPJ</label>
-                <input id="admin-cnpj" type="text" placeholder="00.000.000/0001-00" /></div>
+                <input id="admin-cnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18"
+                  placeholder="00.000.000/0001-00" oninput="formatarCnpj(this)" required
+                  aria-describedby="admin-cnpj-ajuda" />
+                <small id="admin-cnpj-ajuda" class="muted-sm">Informe um CNPJ válido, com dígitos verificadores corretos.</small></div>
               <div><label for="admin-site">Site</label>
                 <input id="admin-site" type="text" placeholder="empresa.com.br" /></div>
             </div>
@@ -886,13 +848,15 @@
               </tr>
             </thead>
             <tbody id="admin-usuarios">
-              <tr><td colspan="6" class="muted-sm">Carregando…</td></tr>
+              <tr><td colspan="7" class="muted-sm">Carregando…</td></tr>
             </tbody>
           </table>
         </div>
       </div>
+      </div>
 
-      <!-- Moderação: o admin confere o perfil completo antes de liberar para entrevista -->
+      <div id="admin-tab-talentos" class="admin-tab-pane hidden">
+
       <div class="card" style="margin-top:18px">
         <div class="card-top-row">
           <div>
@@ -909,7 +873,7 @@
         </div>
       </div>
 
-      <!-- Perfis já aprovados: consulta dos dados salvos, sem mexer na fila -->
+
       <div class="card" style="margin-top:18px">
         <div class="card-top-row">
           <div>
@@ -924,11 +888,14 @@
           <p class="muted-sm">Carregando…</p>
         </div>
       </div>
+      </div>
     </section>
   </main>
 
+  <button type="button" id="challenge-modal-backdrop" class="challenge-modal-backdrop hidden"
+    onclick="fecharDesafioModal()" aria-label="Fechar detalhes do desafio"></button>
 
-  <!-- Meu perfil: dados pessoais, endereço, contato e currículo (o titular edita tudo) -->
+
   <div id="curriculo-modal" class="modal hidden" onclick="if (event.target === this) fecharModalCurriculo()">
     <div class="modal-box" style="max-width:660px;max-height:88vh;overflow-y:auto">
       <div class="card-top-row" style="margin-bottom:8px">
@@ -1003,7 +970,7 @@
     </div>
   </div>
 
-  <!-- LGPD: meus dados, consentimentos e exclusão da conta -->
+
   <div id="lgpd-modal" class="modal hidden" onclick="if (event.target === this) fecharMeusDados()">
     <div class="modal-box" style="max-width:560px">
       <div class="card-top-row" style="margin-bottom:8px">
@@ -1028,7 +995,7 @@
     </div>
   </div>
 
-  <!-- Modal de Autenticação -->
+
   <div id="login-modal" class="modal hidden" onclick="if (event.target === this) fecharModalLogin()">
     <div class="modal-box" style="max-width:420px">
       <div class="card-top-row" style="margin-bottom:8px">
@@ -1040,15 +1007,9 @@
         Cada perfil possui ambiente isolado para garantir a privacidade e a triagem às cegas.
       </p>
 
-      <div style="display:flex;gap:8px;margin-bottom:14px">
-        <button type="button" id="login-tab-talento" class="tab-pill ativo" style="flex:1" onclick="preencherCredencial('talento')">Talento</button>
-        <button type="button" id="login-tab-recrutador" class="tab-pill" style="flex:1" onclick="preencherCredencial('recrutador')">Recrutador</button>
-        <button type="button" id="login-tab-admin" class="tab-pill" style="flex:1" onclick="preencherCredencial('admin')">Admin</button>
-      </div>
-
       <form onsubmit="processarLogin(event)">
-        <label for="login-usuario">Usuário</label>
-        <input id="login-usuario" type="text" autocomplete="username" placeholder="talento ou recrutador" required />
+        <label for="login-usuario">E-mail ou CPF de acesso</label>
+        <input id="login-usuario" type="text" autocomplete="username" placeholder="seu e-mail ou CPF cadastrado" required />
 
         <label for="login-senha" style="margin-top:10px">Senha</label>
         <div class="campo-senha">
@@ -1060,19 +1021,12 @@
           Usuário ou senha inválidos.
         </p>
 
-        <div class="drawer-box" style="margin-top:12px;padding:10px 12px;font-size:12px">
-          <strong>Contas de demonstração:</strong><br />
-          • <strong>Talento:</strong> <code>talento</code> / <code>talento</code> (ou talento@verdehubskills.com.br / talento123)<br />
-          • <strong>Recrutador:</strong> <code>recrutador</code> / <code>recrutador</code> (ou recrutador@nexotecnologia.com.br / recrutador123)<br />
-          • <strong>Admin:</strong> admin@verdehubskills.com.br / admin123
-        </div>
-
         <button type="submit" class="btn-primary-full" style="margin-top:14px">Acessar ambiente</button>
       </form>
     </div>
   </div>
 
-  <!-- Cadastro público de talento (o servidor cria sempre TALENTO) -->
+
   <div id="cadastro-modal" class="modal hidden" onclick="if (event.target === this) fecharModalCadastro()">
     <div class="modal-box" style="max-width:440px">
       <div class="card-top-row" style="margin-bottom:8px">
@@ -1092,6 +1046,10 @@
         <label for="cadastro-email" style="margin-top:10px">E-mail</label>
         <input id="cadastro-email" type="email" autocomplete="email" placeholder="voce@exemplo.com" required />
 
+        <label for="cadastro-cpf" style="margin-top:10px">CPF</label>
+        <input id="cadastro-cpf" type="text" inputmode="numeric" autocomplete="off"
+          placeholder="000.000.000-00" maxlength="14" required oninput="mascararCPF(this)" />
+
         <label for="cadastro-municipio" style="margin-top:10px">Cidade</label>
         <input id="cadastro-municipio" type="text" placeholder="Canoas, Esteio, Recife…" required />
 
@@ -1101,7 +1059,7 @@
           <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('cadastro-senha', this)">👁</button>
         </div>
 
-        <!-- LGPD: consentimento explícito, com finalidade e versão do documento -->
+
         <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-weight:500">
           <input id="cadastro-aceite-termos" type="checkbox" required style="width:auto;margin-top:3px" />
           <span class="muted-sm">
@@ -1129,16 +1087,19 @@
     </div>
   </div>
 
-  <!-- Troca de senha obrigatória (primeiro acesso do recrutador convidado) -->
+
   <div id="senha-modal" class="modal hidden">
     <div class="modal-box" style="max-width:420px">
-      <span class="pill-green-soft">PRIMEIRO ACESSO</span>
-      <h2 style="margin:6px 0 4px">Defina sua senha</h2>
-      <p class="muted-sm" style="margin-bottom:16px">
+      <div class="card-top-row" style="margin-bottom:8px">
+        <span id="senha-modal-etiqueta" class="pill-green-soft">PRIMEIRO ACESSO</span>
+        <button id="senha-cancelar" type="button" class="btn-outline-sm hidden" onclick="fecharModalTrocarSenha()" style="padding:4px 10px">Cancelar</button>
+      </div>
+      <h2 id="senha-modal-titulo" style="margin:6px 0 4px">Defina sua senha</h2>
+      <p id="senha-modal-descricao" class="muted-sm" style="margin-bottom:16px">
         Sua conta foi criada com senha temporária. Escolha uma senha só sua para continuar.
       </p>
       <form onsubmit="processarTrocaSenha(event)">
-        <label for="senha-atual">Senha temporária</label>
+        <label id="senha-atual-label" for="senha-atual">Senha temporária</label>
         <div class="campo-senha">
           <input id="senha-atual" type="password" autocomplete="current-password" required />
           <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('senha-atual', this)">👁</button>
@@ -1161,21 +1122,38 @@
     <div class="modal-box" id="modal-box"></div>
   </div>
 
-  <footer class="footer">
-    <div class="container footer-inner">
-      <span>VerdeHubSkills · Empregabilidade verde e digital</span>
-      <span>Base de demonstração · talentos fictícios. <button class="btn-outline-sm" onclick="limparDemonstracao()">Limpar demonstração</button></span>
-    </div>
-  </footer>
-
-  <script src="app.js?v=42"></script>
+  <script src="app.js?v=47"></script>
 
   <footer class="rodape-legal">
-    <span>© VerdeHubSkills</span>
-    <a href="/termos.html" target="_blank" rel="noopener">Termos de Uso</a>
-    <a href="/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>
-    <a href="#" onclick="abrirMeusDados();return false">Meus dados (LGPD)</a>
-    <span class="muted-sm">DPO: dpo@verdehubskills.com.br</span>
+    <div class="footer-brand">
+      <a class="logo" href="#" onclick="navegar('landing'); return false;">
+        <span class="logo-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+        </span>
+        VerdeHub<span>Skills</span>
+      </a>
+      <p>Empregabilidade verde e digital baseada em competências comprovadas.</p>
+    </div>
+    <nav aria-label="Links do rodapé">
+      <strong>Plataforma</strong>
+      <a href="#" onclick="navegar('landing');return false">Início</a>
+      <a href="#" onclick="navegar('arena');return false">Trilhas</a>
+      <a href="#" onclick="navegar('vagas-sec');return false">Vagas</a>
+    </nav>
+    <nav aria-label="Suporte">
+      <strong>Suporte</strong>
+      <a href="/termos.html" target="_blank" rel="noopener">Termos de Uso</a>
+      <a href="/privacidade.html" target="_blank" rel="noopener">Privacidade</a>
+    </nav>
+    <div class="footer-social">
+      <strong>Contato</strong>
+      <span>DPO: dpo@verdehubskills.com.br</span>
+      <small>© VerdeHubSkills</small>
+    </div>
   </footer>
 </body>
 </html>

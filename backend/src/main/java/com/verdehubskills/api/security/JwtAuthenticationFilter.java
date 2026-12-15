@@ -73,6 +73,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static boolean caminhoDeTrocaDeSenha(String uri) {
         return uri != null && (uri.startsWith("/api/auth/trocar-senha")
                 || uri.startsWith("/api/auth/me")
+                || uri.startsWith("/api/auth/eu")
                 || uri.startsWith("/api/auth/logout"));
     }
 

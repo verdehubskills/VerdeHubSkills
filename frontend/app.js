@@ -1,10 +1,7 @@
-// ?reset=1 limpa candidaturas/entregas salvas no navegador
 if (new URLSearchParams(location.search).get("reset") === "1") {
   localStorage.removeItem("vhs-entrevistas");
   localStorage.removeItem("vhs-submissoes");
 }
-// Uma única limpeza de dados antigos de demonstração (entrevistas/entregas salvas no navegador
-// por versões anteriores). Eles apareciam em contas novas como se fossem delas.
 try {
   if (!localStorage.getItem("vhs-limpo-v2")) {
     localStorage.removeItem("vhs-entrevistas");
@@ -12,7 +9,6 @@ try {
     localStorage.setItem("vhs-limpo-v2", "1");
   }
 } catch (_) {}
-
 function limparDemonstracao() {
   localStorage.removeItem("vhs-entrevistas");
   localStorage.removeItem("vhs-submissoes");
@@ -581,34 +577,14 @@ const VAGA_DETALHE = {
 
 let DATA = JSON.parse(JSON.stringify(FALLBACK));
 let apiOnline = false;
-
-// =========================================================
-// AUTENTICAÇÃO E ISOLAMENTO DE PERFIS
-// =========================================================
-// Login de demonstração: sem API, entra direto como talento ou recrutador.
-// Com API online, quem autentica é o servidor (JWT); este objeto só é usado offline.
-const CREDENCIAIS_VALIDAS = {
-  talento: { senha: "talento", role: "talento" },
-  recrutador: { senha: "recrutador", role: "recrutador" }
-};
-
-// Contas de demonstração do backend/mock (seed.sql). O token vem do servidor.
-const CONTAS_DEMO = {
-  talento: { email: "talento@verdehubskills.com.br", senha: "talento123" },
-  recrutador: { email: "recrutador@nexotecnologia.com.br", senha: "recrutador123" },
-  admin: { email: "admin@verdehubskills.com.br", senha: "admin123" }
-};
+let modoDemonstracao = false;
 
 let sessaoAtual = null;
 
-// =========================================================
-// TOKEN JWT E CHAMADAS AUTENTICADAS
-// =========================================================
 function tokenAtual() {
   return sessaoAtual && sessaoAtual.token ? sessaoAtual.token : null;
 }
 
-/** Papel do token mapeado para as telas do front: TALENTO -> talento, RECRUTADOR -> recrutador. */
 function papelParaTela(papel) {
   const p = (papel || "").toUpperCase();
   if (p === "RECRUTADOR") return "recrutador";
@@ -616,7 +592,6 @@ function papelParaTela(papel) {
   return "talento";
 }
 
-/** fetch com Authorization: Bearer. 401 encerra a sessão e manda para o login. */
 async function apiFetch(caminho, opcoes = {}) {
   const headers = Object.assign({ "Content-Type": "application/json" }, opcoes.headers || {});
   const token = tokenAtual();
@@ -630,33 +605,29 @@ async function apiFetch(caminho, opcoes = {}) {
   return resp;
 }
 
-async function entrarComConta(email, senha) {
+async function entrarComConta(identificador, senha) {
   const resp = await fetch(API + "/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, senha })
+    body: JSON.stringify({ identificador, senha })
   });
   const dados = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(dados.erro || dados.message || "E-mail ou senha inválidos.");
+  if (!resp.ok) throw new Error(dados.erro || dados.message || "E-mail, CPF ou senha inválidos.");
   return dados;
 }
 
-async function cadastrarTalentoNoServidor(nome, email, senha, municipio, aceiteTermos, aceiteMarketing) {
+async function cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing) {
   const resp = await fetch(API + "/api/auth/cadastro", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    // Sem campo de papel: o servidor cria sempre TALENTO.
-    // O consentimento (LGPD) vai explícito: sem aceite, o servidor recusa o cadastro.
-    body: JSON.stringify({ nome, email, senha, municipio, aceiteTermos, aceiteMarketing })
+    body: JSON.stringify({ nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing })
   });
   const dados = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar a conta.");
   return dados;
 }
 
-/** Guarda a resposta do servidor no formato que as telas já usam. */
 function abrirSessaoComResposta(dados) {
-  // Candidaturas são de quem está logado: nunca herdar as do usuário anterior.
   MINHAS_CANDIDATURAS = [];
   sessaoAtual = {
     estado: dados.estado || "RS",
@@ -678,25 +649,21 @@ function abrirSessaoComResposta(dados) {
     sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
   } catch (_) {}
   aplicarEstadoSessaoNaUI();
-  carregarMinhasCandidaturas();
   if (sessaoAtual.trocarSenha) {
     abrirModalTrocarSenha();
     return;
   }
+  carregarMinhasCandidaturas();
+  carregarCatalogoApi();
   if (sessaoAtual.role === "recrutador") {
     navegar("recrutador");
-    // Ranking e candidaturas vêm da API ao entrar: a triagem já abre com gente de verdade.
     carregarRankingDaApi().then(() => renderRanking());
     carregarCandidaturasRecebidas();
     mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
   } else if (sessaoAtual.role === "admin") {
     navegar("admin");
-    carregarRankingDaApi().then(() => renderRanking());
-    carregarCandidaturasRecebidas();
-    carregarCandidaturasRecebidasAdmin();
     mostrarToast("Login como Administrador · você cria e gerencia os acessos de recrutador.");
   } else {
-    // O painel do talento é SEMPRE o perfil da conta logada: nunca o de outro talento.
     if (sessaoAtual.codigo) talentoAtivoCodigo = sessaoAtual.codigo;
     carregarPerfilDoTalentoLogado().then(() => {
       popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
@@ -707,13 +674,8 @@ function abrirSessaoComResposta(dados) {
   }
 }
 
-// ---------------------------------------------------------
-// PERFIL DO TALENTO LOGADO (nada de trocar de talento logado)
-// ---------------------------------------------------------
 const PERFIL_PROPRIO = {};
-// Foto escolhida no formulário (data URL) enquanto o perfil não é salvo.
 let fotoPerfilEscolhida = null;
-// Contatos que vieram do servidor ao solicitar entrevista (código anônimo -> {email, telefone}).
 const CONTATOS_REAIS = {};
 
 function perfilDoTalentoLogado() {
@@ -721,40 +683,51 @@ function perfilDoTalentoLogado() {
   return PERFIL_PROPRIO;
 }
 
-/** Traz do servidor o perfil da conta logada (competências, XP) e mescla no seed local. */
-/** Põe a foto do perfil no avatar da barra de cima (e tira quando não há foto). */
-/** Celular: abre/fecha a navegação da barra de cima. */
 function alternarMenuMobile() {
   const nav = document.getElementById("nav-principal");
   if (!nav) return;
-  nav.classList.toggle("nav-mobile-aberta");
+  const aberto = nav.classList.toggle("nav-mobile-aberta");
+  const botao = document.getElementById("btn-menu-mobile");
+  botao?.setAttribute("aria-expanded", String(aberto));
+  botao?.setAttribute("aria-label", aberto ? "Fechar menu" : "Abrir menu");
 }
 
 function aplicarFotoNoAvatar() {
   const avatar = document.getElementById("header-avatar");
   if (!avatar) return;
-  // Admin e recrutador NUNCA têm foto de perfil: só a inicial do papel, sem imagem de fundo.
-  if (!sessaoAtual || sessaoAtual.role !== "talento") {
-    avatar.style.backgroundImage = "none";
+  const inicial = sessaoAtual && sessaoAtual.nome ? sessaoAtual.nome.trim().charAt(0).toUpperCase() : "T";
+  const limparFoto = (texto) => {
+    avatar.dataset.fotoUrl = "";
     avatar.style.background = "";
+    avatar.style.backgroundImage = "none";
     avatar.style.backgroundSize = "";
     avatar.style.backgroundPosition = "";
     avatar.classList.remove("com-foto");
-    avatar.textContent = sessaoAtual && sessaoAtual.role === "admin" ? "A" : sessaoAtual && sessaoAtual.role === "recrutador" ? "R" : "";
+    avatar.textContent = texto;
+  };
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
+    limparFoto(sessaoAtual && sessaoAtual.role === "admin" ? "A" : sessaoAtual && sessaoAtual.role === "recrutador" ? "R" : "");
     return;
   }
   const foto = (PERFIL_PROPRIO && PERFIL_PROPRIO.fotoUrl) || (sessaoAtual && sessaoAtual.fotoUrl) || "";
-  if (foto) {
+  if (!foto) return limparFoto(inicial);
+  avatar.dataset.fotoUrl = foto;
+  avatar.style.backgroundImage = "none";
+  avatar.classList.remove("com-foto");
+  avatar.textContent = inicial;
+  const imagem = new Image();
+  imagem.onload = () => {
+    if (avatar.dataset.fotoUrl !== foto) return;
     avatar.textContent = "";
     avatar.classList.add("com-foto");
     avatar.style.backgroundImage = `url("${foto}")`;
     avatar.style.backgroundSize = "cover";
     avatar.style.backgroundPosition = "center";
-  } else {
-    avatar.style.backgroundImage = "none";
-    avatar.classList.remove("com-foto");
-    avatar.textContent = "T";
-  }
+  };
+  imagem.onerror = () => {
+    if (avatar.dataset.fotoUrl === foto) limparFoto(inicial);
+  };
+  imagem.src = foto;
 }
 
 async function carregarPerfilDoTalentoLogado() {
@@ -771,7 +744,6 @@ async function carregarPerfilDoTalentoLogado() {
   });
   if (!apiOnline || !sessaoAtual.talentoId) return;
   try {
-    // O servidor é a fonte: se ele negar, o perfil NÃO pode aparecer zerado.
     const resp = await apiFetch("/api/talentos/" + sessaoAtual.talentoId);
     if (!resp.ok) {
       console.warn("perfil do talento:", resp.status, "para talentoId", sessaoAtual.talentoId);
@@ -815,9 +787,9 @@ async function carregarPerfilDoTalentoLogado() {
     });
   } catch (_) {}
 }
-const ROTAS_TALENTO = ["talento", "arena", "vagas-sec", "candidaturas-sec"];
+const ROTAS_TALENTO = ["talento", "candidaturas-sec"];
 const ROTAS_RECRUTADOR = ["recrutador"];
-const ROTAS_ADMIN = ["admin"];
+const ROTAS_ADMIN = ["admin", "admin-gestao"];
 
 function carregarSessaoSalva() {
   try {
@@ -829,8 +801,11 @@ function carregarSessaoSalva() {
       }
     }
   } catch (_) {}
-  // Recarregar a página não pode devolver o painel de demonstração (#087):
-  // a sessão salva volta com o perfil da conta e a tela do papel dela.
+  if (sessaoAtual && sessaoAtual.trocarSenha) {
+    aplicarEstadoSessaoNaUI();
+    abrirModalTrocarSenha();
+    return;
+  }
   if (sessaoAtual && sessaoAtual.role === "talento") {
     if (sessaoAtual.codigo) talentoAtivoCodigo = sessaoAtual.codigo;
     carregarPerfilDoTalentoLogado().then(() => {
@@ -845,14 +820,10 @@ function carregarSessaoSalva() {
     carregarCandidaturasRecebidas();
   } else if (sessaoAtual && sessaoAtual.role === "admin") {
     navegar("admin");
-    carregarRankingDaApi().then(() => renderRanking());
-    carregarCandidaturasRecebidas();
-    carregarCandidaturasRecebidasAdmin();
   }
   aplicarEstadoSessaoNaUI();
 }
 
-/** Só o primeiro nome na barra de cima: nome comprido não quebra o layout. */
 function primeiroNome(completo) {
   const partes = String(completo || "").trim().split(/\s+/);
   const primeiro = partes[0] || "Talento";
@@ -896,7 +867,6 @@ function aplicarEstadoSessaoNaUI() {
       nome.title = nomeCompleto + ((ativo && ativo.codigo) ? " · " + ativo.codigo : "");
     }
     if (sub) {
-      // Só o código: a cidade tirava espaço dos nomes das páginas na barra.
       sub.textContent = (ativo && ativo.codigo) || "Talento";
     }
   } else if (role === "recrutador") {
@@ -920,33 +890,20 @@ function aplicarEstadoSessaoNaUI() {
   }
 }
 
-function abrirModalLogin(perfilPreferido = "talento") {
+function abrirModalLogin() {
   const modal = document.getElementById("login-modal");
   const erro = document.getElementById("login-erro");
+  const usuario = document.getElementById("login-usuario");
+  const senha = document.getElementById("login-senha");
   if (erro) erro.classList.add("hidden");
-  preencherCredencial(perfilPreferido);
+  if (usuario) usuario.value = "";
+  if (senha) senha.value = "";
   if (modal) modal.classList.remove("hidden");
 }
 
 function fecharModalLogin() {
   const modal = document.getElementById("login-modal");
   if (modal) modal.classList.add("hidden");
-}
-
-function preencherCredencial(tipo) {
-  const u = document.getElementById("login-usuario");
-  const s = document.getElementById("login-senha");
-  const tTal = document.getElementById("login-tab-talento");
-  const tRec = document.getElementById("login-tab-recrutador");
-  const tAdm = document.getElementById("login-tab-admin");
-
-  if (tTal) tTal.classList.toggle("ativo", tipo === "talento");
-  if (tRec) tRec.classList.toggle("ativo", tipo === "recrutador");
-  if (tAdm) tAdm.classList.toggle("ativo", tipo === "admin");
-
-  // Atalhos de demonstração: usuário e senha curtos; com API o front troca pelo e-mail real.
-  if (u) u.value = tipo;
-  if (s) s.value = tipo;
 }
 
 async function processarLogin(event) {
@@ -958,14 +915,10 @@ async function processarLogin(event) {
   if (botao) botao.disabled = true;
 
   try {
-    // 1) Com API online, quem decide é o servidor (JWT). Atalhos demo viram as contas reais.
     if (apiOnline) {
-      const atalho = CONTAS_DEMO[usuario];
-      const email = atalho ? atalho.email : usuario;
-      const senhaFinal = atalho && senha === usuario ? atalho.senha : senha;
       let dados;
       try {
-        dados = await entrarComConta(email, senhaFinal);
+        dados = await entrarComConta(usuario, senha);
       } catch (e) {
         if (erro) {
           erro.textContent = e.message || "E-mail ou senha inválidos.";
@@ -978,36 +931,15 @@ async function processarLogin(event) {
       return;
     }
 
-    // 2) Modo demonstração (sem API): login local, só para apresentar o front.
-    const reg = CREDENCIAIS_VALIDAS[usuario];
-    if (!reg || reg.senha !== senha) {
-      if (erro) {
-        erro.textContent = "Usuário ou senha inválidos. Use talento/talento ou recrutador/recrutador.";
-        erro.classList.remove("hidden");
-      }
-      return;
-    }
-    sessaoAtual = { usuario, role: reg.role };
-    try {
-      sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
-    } catch (_) {}
-    fecharModalLogin();
-    aplicarEstadoSessaoNaUI();
-    if (reg.role === "talento") {
-      navegar("talento");
-      mostrarToast("Login como Talento · área do recrutador bloqueada nesta sessão.");
-    } else {
-      navegar("recrutador");
-      mostrarToast("Login como Recrutador · telas do talento isoladas nesta sessão.");
+    if (erro) {
+      erro.textContent = "A API está indisponível. Não foi possível autenticar; tente novamente mais tarde.";
+      erro.classList.remove("hidden");
     }
   } finally {
     if (botao) botao.disabled = false;
   }
 }
 
-// ---------------------------------------------------------
-// CADASTRO DE TALENTO (público; o servidor cria sempre TALENTO)
-// ---------------------------------------------------------
 function abrirModalCadastro() {
   fecharModalLogin();
   const modal = document.getElementById("cadastro-modal");
@@ -1021,10 +953,32 @@ function fecharModalCadastro() {
   if (modal) modal.classList.add("hidden");
 }
 
+function validarCPF(valor) {
+  const cpf = String(valor || "").replace(/\D/g, "");
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  const calcular = (base) => {
+    let soma = 0;
+    for (let i = 0; i < base.length; i++) soma += Number(base[i]) * (base.length + 1 - i);
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+  return calcular(cpf.slice(0, 9)) === Number(cpf[9])
+    && calcular(cpf.slice(0, 10)) === Number(cpf[10]);
+}
+
+function mascararCPF(campo) {
+  const digitos = String(campo.value || "").replace(/\D/g, "").slice(0, 11);
+  campo.value = digitos
+    .replace(/^(\d{3})(\d)/, "$1.$2")
+    .replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3")
+    .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d{1,2})$/, "$1.$2.$3-$4");
+}
+
 async function processarCadastro(event) {
   event.preventDefault();
   const nome = (document.getElementById("cadastro-nome")?.value || "").trim();
   const email = (document.getElementById("cadastro-email")?.value || "").trim().toLowerCase();
+  const cpf = (document.getElementById("cadastro-cpf")?.value || "").trim();
   const senha = (document.getElementById("cadastro-senha")?.value || "").trim();
   const municipio = (document.getElementById("cadastro-municipio")?.value || "").trim();
   const aceiteTermos = !!document.getElementById("cadastro-aceite-termos")?.checked;
@@ -1039,6 +993,7 @@ async function processarCadastro(event) {
   };
 
   if (!nome || !email || !municipio) return mostrarErro("Preencha nome, e-mail e cidade.");
+  if (!validarCPF(cpf)) return mostrarErro("Informe um CPF válido.");
   if (senha.length < 8) return mostrarErro("A senha precisa ter pelo menos 8 caracteres.");
   if (!aceiteTermos) return mostrarErro("Para criar a conta é preciso aceitar os Termos de Uso e a Política de Privacidade.");
   if (!apiOnline) {
@@ -1046,7 +1001,7 @@ async function processarCadastro(event) {
   }
 
   try {
-    const dados = await cadastrarTalentoNoServidor(nome, email, senha, municipio, aceiteTermos, aceiteMarketing);
+    const dados = await cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing);
     fecharModalCadastro();
     abrirSessaoComResposta(dados);
     mostrarToast("Conta de talento criada. Você já pode acessar trilhas, desafios e vagas.");
@@ -1055,14 +1010,34 @@ async function processarCadastro(event) {
   }
 }
 
-// ---------------------------------------------------------
-// TROCA DE SENHA (obrigatória no primeiro acesso do recrutador)
-// ---------------------------------------------------------
 function abrirModalTrocarSenha() {
   const modal = document.getElementById("senha-modal");
   const erro = document.getElementById("senha-erro");
+  const obrigatoria = !!(sessaoAtual && sessaoAtual.trocarSenha);
+  const etiqueta = document.getElementById("senha-modal-etiqueta");
+  const titulo = document.getElementById("senha-modal-titulo");
+  const descricao = document.getElementById("senha-modal-descricao");
+  const labelAtual = document.getElementById("senha-atual-label");
+  const cancelar = document.getElementById("senha-cancelar");
   if (erro) erro.classList.add("hidden");
+  if (etiqueta) etiqueta.textContent = obrigatoria ? "PRIMEIRO ACESSO" : "SEGURANÇA DA CONTA";
+  if (titulo) titulo.textContent = obrigatoria ? "Defina sua senha" : "Alterar senha";
+  if (descricao) descricao.textContent = obrigatoria
+    ? "Sua conta foi criada com senha temporária. Escolha uma senha só sua para continuar."
+    : "Informe sua senha atual e escolha uma nova senha.";
+  if (labelAtual) labelAtual.textContent = obrigatoria ? "Senha temporária" : "Senha atual";
+  if (cancelar) cancelar.classList.toggle("hidden", obrigatoria);
+  ["senha-atual", "senha-nova"].forEach((id) => {
+    const campo = document.getElementById(id);
+    if (campo) campo.value = "";
+  });
   if (modal) modal.classList.remove("hidden");
+}
+
+function fecharModalTrocarSenha() {
+  if (sessaoAtual && sessaoAtual.trocarSenha) return;
+  const modal = document.getElementById("senha-modal");
+  if (modal) modal.classList.add("hidden");
 }
 
 async function processarTrocaSenha(event) {
@@ -1089,11 +1064,12 @@ async function processarTrocaSenha(event) {
     abrirSessaoComResposta(dados);
     mostrarToast("Senha alterada. Bem-vindo(a) à VerdeHubSkills.");
   } catch (e) {
-    mostrarErro("Sessão expirada. Entre novamente.");
+    mostrarErro(e.message === "401"
+      ? "Sua sessão expirou. Entre novamente para trocar a senha."
+      : "Não foi possível conectar à API. Verifique a conexão e tente novamente.");
   }
 }
 
-/** Mostra ou oculta a senha digitada, para o usuário conferir antes de entrar. */
 function alternarSenha(id, botao) {
   const campo = document.getElementById(id);
   if (!campo) return;
@@ -1108,7 +1084,6 @@ function alternarSenha(id, botao) {
 }
 
 function fazerLogout() {
-  // Avisa o servidor (fecha a sessão do lado de lá); falhar aqui não impede sair.
   if (sessaoAtual && apiOnline) {
     apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
   }
@@ -1142,7 +1117,6 @@ let estadoSelecionadoTalento = "TODOS";
 function popularSeletorTalentosPorEstado(estadoFiltro = estadoSelecionadoTalento) {
   const select = document.getElementById("seletor-talento-demo");
   if (!select) return;
-  // Qualquer sessão (talento, recrutador ou admin) esconde a lista de talentos de demonstração.
   if (sessaoAtual) {
     select.classList.add("hidden");
     select.innerHTML = "";
@@ -1150,7 +1124,6 @@ function popularSeletorTalentosPorEstado(estadoFiltro = estadoSelecionadoTalento
     if (seletorUf) seletorUf.classList.add("hidden");
     return;
   }
-  // Logado como talento não existe "trocar de talento": o painel é o dele.
   const logado = sessaoAtual && sessaoAtual.role === "talento";
   select.classList.toggle("hidden", !!logado);
   const seletorEstado = document.getElementById("seletor-estado-talento");
@@ -1182,6 +1155,7 @@ function mudarEstadoTalento(novoEstado) {
   }
   popularSeletorTalentosPorEstado(novoEstado);
   renderTudo();
+  carregarCatalogoApi();
   carregarSessaoSalva();
   mostrarToast(
     novoEstado === "TODOS"
@@ -1211,11 +1185,6 @@ try {
   if (Array.isArray(salvas) && salvas.length) submissoesHistorico = salvas;
 } catch (_) {}
 
-/**
- * Entregas do próprio talento vindas do SERVIDOR (é a fonte). Marca no histórico local
- * quais desafios estão em análise e quais foram aprovados — sem isso, a Arena mostrava
- * "disponível" para algo já entregue.
- */
 async function carregarMinhasEntregas() {
   if (!sessaoAtual || sessaoAtual.role !== "talento" || !apiOnline) return;
   try {
@@ -1226,16 +1195,19 @@ async function carregarMinhasEntregas() {
     lista.forEach((e) => {
       const id = Number(e.desafioId ?? e.desafio_id ?? e.id);
       if (!id) return;
-      const existe = submissoesHistorico.find((x) => Number(x.desafioId) === id);
+      const existe = submissoesHistorico.find((x) => Number(x.submissaoId) === Number(e.id))
+        || submissoesHistorico.find((x) => Number(x.desafioId) === id);
       const status = String(e.status || "PENDENTE").toUpperCase();
+      const rotuloStatus = status === "APROVADO" ? "Aprovado"
+        : status === "REPROVADO" ? "Reprovado" : "Pendente";
       if (existe) {
-        existe.status = status === "APROVADO" ? "Aprovado" : "Pendente";
+        existe.status = rotuloStatus;
       } else {
         const d = DATA.desafios.find((x) => Number(x.id) === id);
         submissoesHistorico.push({
           desafioId: id, titulo: e.desafio || (d ? d.titulo : ""), trilhaId: d ? d.trilhaId : null,
-          status: status === "APROVADO" ? "Aprovado" : "Pendente", xp: e.xpGanho || 0,
-          url: "", resumo: "", codigo: obterTalentoAtivo()?.codigo || ""
+          status: rotuloStatus, xp: e.xpGanho || 0, url: e.url || "", resumo: e.resumo || "",
+          codigo: obterTalentoAtivo()?.codigo || ""
         });
       }
     });
@@ -1258,41 +1230,59 @@ async function inicializar() {
     const health = await fetch(API + "/actuator/health");
     if (health.ok) {
       apiOnline = true;
-      // A API exige login: só busca os dados se a sessão salva tiver token.
-      if (tokenAtual()) {
-        const [desafios, vagas] = await Promise.all([
-          apiFetch("/api/desafios").then((r) => (r.ok ? r.json() : null)).catch(() => null),
-          apiFetch("/api/vagas").then((r) => (r.ok ? r.json() : null)).catch(() => null)
-        ]);
-        if (Array.isArray(desafios)) DATA.desafios = mesclarPorId(DATA.desafios, desafios);
-        if (Array.isArray(vagas)) DATA.vagas = mesclarPorId(DATA.vagas, vagas);
-      }
+      try {
+        const statsResponse = await fetch(API + "/api/estatisticas");
+        if (statsResponse.ok) {
+          const stats = await statsResponse.json();
+          modoDemonstracao = stats.demonstracao === true;
+        }
+      } catch (_) {}
     }
   } catch (_) {
     apiOnline = false;
   }
 
-  try {
-    const s = await fetch("/data/seed.json").then((r) => r.json());
-    DATA.talentos = mesclarPorId(DATA.talentos, s && s.talentos);
-    DATA.vagas = mesclarPorId(DATA.vagas, s && s.vagas);
-    DATA.trilhas = mesclarPorId(DATA.trilhas, s && s.trilhas);
-    if (s && Array.isArray(s.desafios)) DATA.desafios = mesclarPorId(DATA.desafios, s.desafios);
-  } catch (_) {
+  document.querySelectorAll(".saas-demo-only").forEach((element) => {
+    element.classList.toggle("hidden", apiOnline && !modoDemonstracao);
+  });
+
+  if (!modoDemonstracao) {
+    DATA.talentos = [];
+    DATA.vagas = [];
+    DATA.trilhas = [];
+    DATA.desafios = [];
+    entrevistas = [];
+    submissoesHistorico = [];
+    MINHAS_CANDIDATURAS = [];
+  }
+
+  if (modoDemonstracao) {
     try {
-      const s2 = await fetch("../data/seed.json").then((r) => r.json());
-      DATA.talentos = mesclarPorId(DATA.talentos, s2 && s2.talentos);
-      DATA.vagas = mesclarPorId(DATA.vagas, s2 && s2.vagas);
-      DATA.trilhas = mesclarPorId(DATA.trilhas, s2 && s2.trilhas);
-      if (s2 && Array.isArray(s2.desafios)) DATA.desafios = mesclarPorId(DATA.desafios, s2.desafios);
-    } catch (_) {}
+      const s = await fetch("/data/seed.json").then((r) => r.json());
+      DATA.talentos = mesclarPorId(DATA.talentos, s && s.talentos);
+      DATA.vagas = mesclarPorId(DATA.vagas, s && s.vagas);
+      DATA.trilhas = mesclarPorId(DATA.trilhas, s && s.trilhas);
+      if (s && Array.isArray(s.desafios)) {
+        DATA.desafios = mesclarPorId(DATA.desafios, s.desafios);
+      }
+    } catch (_) {
+      try {
+        const s2 = await fetch("../data/seed.json").then((r) => r.json());
+        DATA.talentos = mesclarPorId(DATA.talentos, s2 && s2.talentos);
+        DATA.vagas = mesclarPorId(DATA.vagas, s2 && s2.vagas);
+        DATA.trilhas = mesclarPorId(DATA.trilhas, s2 && s2.trilhas);
+        if (s2 && Array.isArray(s2.desafios)) {
+          DATA.desafios = mesclarPorId(DATA.desafios, s2.desafios);
+        }
+      } catch (_) {}
+    }
   }
 
   const fonteEl = document.getElementById("fonte");
   if (fonteEl) {
     fonteEl.textContent = apiOnline
-      ? "● API conectada · 20 vagas · 14 trilhas"
-      : "● Modo local · base de demonstração";
+      ? (modoDemonstracao ? "● API demo · dados fictícios" : "● API produção · dados reais")
+      : "● API indisponível · nenhum dado carregado";
   }
 
   renderTudo();
@@ -1303,7 +1293,35 @@ async function inicializar() {
   carregarCandidaturasRecebidas();
 }
 
-/** Contagens reais da plataforma (talentos, vagas e trilhas) para os KPIs da tela inicial. */
+async function carregarCatalogoApi() {
+  if (!apiOnline || (sessaoAtual && sessaoAtual.trocarSenha)) return;
+  try {
+    const [trilhasResponse, desafiosResponse, vagasResponse] = await Promise.all([
+      apiFetch("/api/trilhas"),
+      apiFetch("/api/desafios"),
+      apiFetch("/api/vagas")
+    ]);
+    if (!trilhasResponse.ok || !desafiosResponse.ok || !vagasResponse.ok) {
+      throw new Error("Não foi possível carregar trilhas, desafios e vagas da API.");
+    }
+    const [trilhas, desafios, vagas] = await Promise.all([
+      trilhasResponse.json(),
+      desafiosResponse.json(),
+      vagasResponse.json()
+    ]);
+    DATA.trilhas = modoDemonstracao ? mesclarPorId(DATA.trilhas, trilhas) : trilhas;
+    DATA.desafios = modoDemonstracao ? mesclarPorId(DATA.desafios, desafios) : desafios;
+    DATA.vagas = modoDemonstracao ? mesclarPorId(DATA.vagas, vagas) : vagas;
+    atualizarSeletorVagasRanking();
+    renderTudo();
+    if (sessaoAtual && (sessaoAtual.role === "recrutador" || sessaoAtual.role === "admin")) {
+      carregarRankingDaApi();
+    }
+  } catch (error) {
+    mostrarToast(error.message || "Não foi possível carregar vagas e desafios.");
+  }
+}
+
 async function carregarEstatisticas() {
   if (!apiOnline) return;
   try {
@@ -1313,9 +1331,7 @@ async function carregarEstatisticas() {
     ESTATISTICAS = d;
     const set = (id, valor) => { const el = document.getElementById(id); if (el && valor != null) el.textContent = String(valor); };
     set("rec-total-talentos", d.talentos);
-    set("stat-talentos", d.talentos);
-    set("stat-vagas", d.vagas);
-    set("stat-trilhas", d.trilhas);
+    atualizarKpisPlataforma();
     const auditoria = document.getElementById("auditoria-vies");
     if (auditoria && d.talentos) {
       auditoria.textContent = `${d.talentos} talentos avaliados sem nome, foto, gênero e CEP. `
@@ -1325,17 +1341,51 @@ async function carregarEstatisticas() {
   } catch (_) {}
 }
 
-/** Recrutador/admin: o ranking vem da API (inclui as contas de verdade cadastradas). */
+function atualizarKpisPlataforma() {
+  const talentosDemo = DATA.talentos.filter((t) => t.ficticio !== false && !t.anonimizado).length;
+  const kpiTalentos = document.getElementById("kpi-talentos");
+  if (kpiTalentos) {
+    kpiTalentos.textContent = modoDemonstracao
+      ? `${talentosDemo}+`
+      : String(ESTATISTICAS.talentos || 0);
+  }
+  const kpiVagas = document.getElementById("kpi-vagas");
+  if (kpiVagas) kpiVagas.textContent = String(DATA.vagas.length);
+}
+
+function vagasPermitidasParaSessao(vagas = DATA.vagas) {
+  if (!Array.isArray(vagas)) return [];
+  if (!sessaoAtual || sessaoAtual.role !== "recrutador") return vagas;
+  const recrutadorId = Number(sessaoAtual.recrutadorId);
+  if (!Number.isInteger(recrutadorId)) return [];
+  return vagas.filter((vaga) => Number(vaga.recrutadorId) === recrutadorId);
+}
+
+function atualizarSeletorVagasRanking() {
+  const select = document.getElementById("select-vaga-ranking");
+  if (!select) return;
+  const vagas = vagasPermitidasParaSessao();
+  if (!vagas.some((vaga) => Number(vaga.id) === Number(vagaRankingId))) {
+    vagaRankingId = vagas.length ? Number(vagas[0].id) : 0;
+  }
+  select.innerHTML = vagas.length
+    ? vagas.map((vaga) => `<option value="${Number(vaga.id)}">Vaga ${Number(vaga.id)} · ${escaparHtml(vaga.titulo)}${vaga.empresa ? ` (${escaparHtml(vaga.empresa)})` : ""}</option>`).join("")
+    : '<option value="">Nenhuma vaga disponível</option>';
+  select.disabled = !vagas.length;
+  if (vagas.length) select.value = String(vagaRankingId);
+}
+
 async function carregarRankingDaApi() {
   if (!sessaoAtual || !apiOnline) return;
   if (sessaoAtual.role !== "recrutador" && sessaoAtual.role !== "admin") return;
+  if (sessaoAtual.role === "recrutador"
+      && !vagasPermitidasParaSessao().some((vaga) => Number(vaga.id) === Number(vagaRankingId))) return;
   try {
     const resp = await apiFetch("/api/ranking?vaga=" + vagaRankingId);
     if (!resp.ok) return;
     const lista = await resp.json();
     if (!Array.isArray(lista)) return;
     lista.forEach((r) => {
-      // Chave da identidade é o id do talento: código pode repetir entre seed e cadastro.
       const existente = DATA.talentos.find((t) => Number(t.id) === Number(r.talentoId))
         || DATA.talentos.find((t) => t.codigo === r.codigo);
       const item = {
@@ -1372,7 +1422,6 @@ function calcularMatch(talento) {
   return Math.round((soma / comps.length) * 10) / 10;
 }
 
-/** Leitura da IA para a vaga (pontos fortes/fracos) — mesma lógica do servidor. */
 function avaliacaoIAParaVaga(talento, vaga) {
   const comps = {};
   (talento.competencias || []).forEach((c) => { if (c.validada !== false) comps[c.nome] = c.proficiencia || 0; });
@@ -1401,7 +1450,6 @@ function trilhasRelacionadasConcluidas(talento, vaga) {
 }
 
 function aderenciaVaga(talento, vaga) {
-  // Se o servidor já calculou para esta vaga (ranking/candidaturas), esse é o número oficial.
   if (talento && typeof talento.aderenciaServidor === "number" && Number(talento.vagaAderencia) === Number(vaga && vaga.id)) {
     return talento.aderenciaServidor;
   }
@@ -1419,18 +1467,12 @@ function aderenciaVaga(talento, vaga) {
   return Math.min(99, score);
 }
 
-/**
- * Talentos de DEMONSTRAÇÃO (fictício). Quando há uma conta de verdade logada, a base
- * fictícia sai da tela: nada de dados inventados no painel de quem se cadastrou.
- */
 function talentosDemonstracao() {
   const ficticios = DATA.talentos.filter((t) => t.ficticio === true || t.ficticio === undefined);
-  // Só o TALENTO logado não vê a base fictícia. Recrutador e admin veem (é o volume da triagem).
   if (sessaoAtual && sessaoAtual.role === "talento") return [];
   return ficticios;
 }
 
-/** Talentos reais (contas cadastradas no site) que vieram da API. */
 function talentosReais() {
   return DATA.talentos.filter((t) => t.ficticio === false && !t.anonimizado);
 }
@@ -1438,15 +1480,11 @@ function talentosReais() {
 function obterRankingOrdenado() {
   return talentosDemonstracao().concat(talentosReais())
     .map((t) => ({ ...t, match: calcularMatch(t) }))
-    // Quem se candidatou à vaga vem antes: é a triagem de verdade. Depois, maior Skill Match.
-    .sort((a, b) => Number(!!b.candidatou) - Number(!!a.candidatou)
-      || b.match - a.match
+    .sort((a, b) => b.match - a.match
       || (b.trilhasConcluidas || 0) - (a.trilhasConcluidas || 0));
 }
 
 function obterTalentoAtivo() {
-  // Logado como talento: o painel mostra SEMPRE o perfil da conta logada. Se o servidor
-  // ainda não respondeu, devolve o perfil local (nome/código do login) — nunca o #087.
   if (sessaoAtual && sessaoAtual.role === "talento") {
     if (!PERFIL_PROPRIO.codigo && sessaoAtual.codigo) {
       PERFIL_PROPRIO.codigo = sessaoAtual.codigo;
@@ -1457,18 +1495,15 @@ function obterTalentoAtivo() {
     }
     return PERFIL_PROPRIO;
   }
-  // Sem sessão: modo demonstração, com a lista de talentos de exemplo.
   return talentosDemonstracao().find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
 }
 
-// Gráfico Radar Holográfico com nós luminosos e gradiente
 function radarSVG(talento, holo = false) {
   const map = {};
   (talento.competencias || []).forEach((c) => {
     map[c.nome] = c.proficiencia;
   });
 
-  // Competência que não foi validada por entrega aprovada vale ZERO: nada de número de enfeite.
   const valores = [
     map["Análise de Dados"] || map["Automação"] || 0,
     map["Eficiência Energética"] || map["Energia Solar"] || 0,
@@ -1543,14 +1578,10 @@ function radarSVG(talento, holo = false) {
 
 function renderTudo() {
   const rank = obterRankingOrdenado();
-  const ativo = obterTalentoAtivo();
+  const ativo = obterTalentoAtivo() || { codigo: "Visitante", municipio: "", estado: "", xp: 0, competencias: [], trilhasIds: [] };
 
   const baseVisivel = talentosDemonstracao();
-  const kpiTal = document.getElementById("kpi-talentos");
-  if (kpiTal) kpiTal.textContent = `${baseVisivel.length}+`;
-
-  const kpiVagas = document.getElementById("kpi-vagas");
-  if (kpiVagas) kpiVagas.textContent = String(DATA.vagas.length);
+  atualizarKpisPlataforma();
 
   const recTotal = document.getElementById("rec-total-talentos");
   if (recTotal) recTotal.textContent = String(baseVisivel.length + talentosReais().length);
@@ -1558,8 +1589,6 @@ function renderTudo() {
   const funilRanq = document.getElementById("funil-ranq");
   if (funilRanq) funilRanq.textContent = String(baseVisivel.length);
 
-  // O radar da tela inicial é fixo no HTML (não depende de dado nenhum):
-  // o JS nunca escreve nele, assim ele não quebra ao trocar de conta.
 
   const rl = document.getElementById("radar-landing");
   if (rl) rl.innerHTML = rank[0] ? radarSVG(rank[0]) : "";
@@ -1620,7 +1649,7 @@ function renderTudo() {
   renderVagasTalento();
   renderTrilhas();
   renderDesafios();
-  selecionarDesafio(desafioSelecionadoId);
+  selecionarDesafio(desafioSelecionadoId, false);
   renderVagas();
   renderCandidaturas();
   renderRanking();
@@ -1632,7 +1661,10 @@ function renderVagasTalento() {
   const el = document.getElementById("vagas-talento");
   if (!el) return;
   const ativo = obterTalentoAtivo();
-  // Conta nova não tem competência nem trilha: aderência é 0% de verdade, sem ruído.
+  if (!ativo) {
+    el.innerHTML = '<p class="muted-sm">Entre como talento para ver recomendações personalizadas.</p>';
+    return;
+  }
   const temDados = (ativo && (ativo.competencias || []).length > 0) || (ativo && (ativo.trilhasIds || []).length > 0);
 
   const listaVagasPainel = (estadoSelecionadoTalento !== "TODOS"
@@ -1685,25 +1717,29 @@ function renderVagasTalento() {
 function trilhaCardHTML(tr, estado, ativo) {
   const desafio = (DATA.desafios || []).find((d) => d.trilhaId === tr.id);
   const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
-  const combina = compsAtivo.includes(tr.competencia);
+  const combina = tr.competencia && compsAtivo.includes(tr.competencia);
   const selo = estado === "finalizada" ? '<span class="pill-green-soft">✓ Finalizada</span>'
     : estado === "andamento" ? '<span class="pill-blue-soft">Em andamento</span>'
     : combina ? '<span class="pill-green-soft">★ Combina com seu perfil</span>' : `<span class="scale-pill">${escaparHtml(tr.area)}</span>`;
+  const detalhes = [tr.area, tr.duracaoHoras ? `${tr.duracaoHoras}h` : "",
+    tr.xp ? `+${tr.xp} XP` : "", tr.competencia ? `valida ${tr.competencia}` : ""].filter(Boolean).join(" · ");
   return `<div class="desafio-card">
     <div class="card-top-row"><strong>${escaparHtml(tr.titulo)}</strong>${selo}</div>
-    <p class="muted-sm">${escaparHtml(tr.area)} · ${tr.duracaoHoras}h · +${tr.xp} XP · valida ${escaparHtml(tr.competencia)}</p>
-    <p class="muted-sm"><a href="${tr.youtube}" target="_blank" rel="noopener">▶ Assistir no YouTube sobre o tema</a></p>
+    ${detalhes ? `<p class="muted-sm">${escaparHtml(detalhes)}</p>` : ""}
+    ${tr.youtube ? `<p class="muted-sm"><a href="${escaparHtml(tr.youtube)}" target="_blank" rel="noopener">▶ Assistir no YouTube sobre o tema</a></p>` : ""}
     ${desafio ? `<p class="muted-sm"><strong>Desafio da trilha:</strong> ${escaparHtml(desafio.titulo)} (+${desafio.xpRecompensa} XP) · <a href="#" onclick="selecionarDesafio(${desafio.id}); return false;">Abrir desafio ↓</a></p>` : ""}
   </div>`;
 }
 
-/** Trilhas separadas em três listas: em andamento, finalizadas e disponíveis. */
 function renderTrilhas() {
-  const ativo = obterTalentoAtivo();
+  const ativo = sessaoAtual && sessaoAtual.role === "talento"
+    ? obterTalentoAtivo()
+    : { competencias: [], trilhasIds: [] };
   const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
   const feitas = ativo.trilhasIds || [];
   const entreguesPorTrilha = {};
-  submissoesHistorico.forEach((x) => {
+  const historico = sessaoAtual && sessaoAtual.role === "talento" ? submissoesHistorico : [];
+  historico.forEach((x) => {
     const t = DATA.trilhas.find((tr) => tr.id === x.trilhaId);
     if (!t) return;
     (entreguesPorTrilha[t.id] = entreguesPorTrilha[t.id] || []).push(x);
@@ -1716,7 +1752,6 @@ function renderTrilhas() {
     else if (entregas.length) andamento.push(tr);
     else disponiveis.push(tr);
   });
-  // Disponíveis: primeiro as que combinam com o perfil do talento.
   disponiveis.sort((a, b) => Number(compsAtivo.includes(b.competencia)) - Number(compsAtivo.includes(a.competencia)));
 
   const pintar = (id, lista, estado, vazio) => {
@@ -1738,14 +1773,24 @@ function renderTrilhas() {
 }
 
 function statusDesafio(d) {
-  // Entrega do próprio talento (do servidor ou da sessão): PENDENTE = em análise, APROVADO = finalizado.
-  const minhas = submissoesHistorico.filter((x) => Number(x.desafioId) === Number(d.id));
+  const minhas = sessaoAtual && sessaoAtual.role === "talento"
+    ? submissoesHistorico.filter((x) => Number(x.desafioId) === Number(d.id))
+    : [];
   if (minhas.some((x) => (x.status || "").toUpperCase().includes("APROVADO"))) return "finalizado";
   if (minhas.length) return "analise";
   return "disponivel";
 }
 
+function atualizarAcessoDesafios() {
+  const podeEnviar = !!sessaoAtual && sessaoAtual.role === "talento";
+  const formulario = document.getElementById("challenge-submit-form");
+  const aviso = document.getElementById("challenge-submit-auth");
+  if (formulario) formulario.classList.toggle("hidden", !podeEnviar);
+  if (aviso) aviso.classList.toggle("hidden", podeEnviar);
+}
+
 function renderDesafios() {
+  atualizarAcessoDesafios();
   const ft = document.getElementById("filtro-trilha")?.value || "";
   const fs = document.getElementById("filtro-status")?.value || "";
 
@@ -1800,7 +1845,7 @@ function renderDesafios() {
   set("arena-count-finalizados", g("finalizado").length);
 }
 
-function selecionarDesafio(id) {
+function selecionarDesafio(id, abrirModal = true) {
   desafioSelecionadoId = id;
   const d = DATA.desafios.find((x) => x.id === id) || DATA.desafios[0];
   if (!d) return;
@@ -1823,6 +1868,7 @@ function selecionarDesafio(id) {
   setText("drawer-meta", `${det.nivel} · ${det.duracao}`);
   setText("drawer-subtitulo", d.titulo);
   setText("drawer-objetivo", det.objetivo);
+  atualizarAcessoDesafios();
 
   const passosEl = document.getElementById("drawer-passos");
   if (passosEl) {
@@ -1830,6 +1876,34 @@ function selecionarDesafio(id) {
   }
 
   renderDesafios();
+  if (abrirModal && window.matchMedia("(max-width: 900px)").matches) {
+    abrirDesafioModalMobile();
+  }
+}
+
+function abrirDesafioModalMobile() {
+  const drawer = document.getElementById("drawer-desafio");
+  const backdrop = document.getElementById("challenge-modal-backdrop");
+  if (!drawer || !backdrop) return;
+
+  drawer.classList.add("mobile-modal-open");
+  drawer.setAttribute("role", "dialog");
+  drawer.setAttribute("aria-modal", "true");
+  backdrop.classList.remove("hidden");
+  document.body.classList.add("desafio-modal-aberto");
+  document.getElementById("drawer-fechar-mobile")?.focus();
+}
+
+function fecharDesafioModal() {
+  const drawer = document.getElementById("drawer-desafio");
+  const backdrop = document.getElementById("challenge-modal-backdrop");
+  if (!drawer || !backdrop) return;
+
+  drawer.classList.remove("mobile-modal-open");
+  drawer.removeAttribute("role");
+  drawer.removeAttribute("aria-modal");
+  backdrop.classList.add("hidden");
+  document.body.classList.remove("desafio-modal-aberto");
 }
 
 const CRITERIOS_IA = {
@@ -1866,6 +1940,10 @@ function analisarEntregaIA(desafio, resumo, url) {
 }
 
 async function validarComIA() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
+    abrirModalCadastro();
+    return null;
+  }
   const d = DATA.desafios.find((x) => x.id === desafioSelecionadoId) || DATA.desafios[0];
   const resumo = document.getElementById("drawer-texto")?.value || "";
   const url = document.getElementById("drawer-url")?.value || "";
@@ -1880,52 +1958,73 @@ async function validarComIA() {
       if (resp.ok) analise = await resp.json();
     } catch (_) {}
   }
-  const el = document.getElementById("ia-resultado");
-  if (el) {
-    const linkInfo = analise.linkAnalise;
-    const linkTxt = linkInfo ? (linkInfo.valido === false ? "inválido" : linkInfo.relevante === false ? "genérico ou sem relação com o desafio, revisar" : "válido") : (analise.temLink ? "válido" : "inválido ou ausente");
-    const rotulo = analise.score >= 75 ? "Critérios atendidos" : "Estrutura detectada no texto (palavras-chave)";
-    const faltTxt = (analise.faltando || []).length ? ` · Faltou evidenciar: ${analise.faltando.join(", ")}` : "";
-    el.innerHTML = `<div class="drawer-box" style="margin-bottom:12px">
-      <strong>🤖 Pré-validação por IA: ${analise.score}/100 — ${analise.veredito}</strong>
-      <p class="muted-sm" style="margin:8px 0 0">${analise.feedback}</p>
-      <p class="muted-sm" style="margin:4px 0 0">${rotulo}: ${(analise.atendidos || []).join(", ") || "nenhuma ainda"}${faltTxt} · Números no texto: ${analise.temNumero ? "sim" : "não"} · Link: ${linkTxt}</p>
-      <p class="muted-sm" style="margin:4px 0 0">Pré-validação automática pelos critérios do desafio.</p>
-    </div>`;
-  }
+  exibirAnaliseIA(analise);
   return analise;
 }
 
+function exibirAnaliseIA(analise) {
+  const el = document.getElementById("ia-resultado");
+  if (!el || !analise) return;
+  const linkInfo = analise.linkAnalise;
+  const linkTxt = linkInfo ? (linkInfo.valido === false ? "inválido" : linkInfo.relevante === false ? "genérico ou sem relação com o desafio, revisar" : "válido") : (analise.temLink ? "válido" : "inválido ou ausente");
+  const rotulo = analise.score >= 75 ? "Critérios atendidos" : "Estrutura detectada no texto (palavras-chave)";
+  const faltando = (analise.faltando || []).map(escaparHtml);
+  const faltTxt = faltando.length ? ` · Faltou evidenciar: ${faltando.join(", ")}` : "";
+  el.innerHTML = `<div class="drawer-box" style="margin-bottom:12px">
+    <strong>Pré-validação por IA: ${escaparHtml(analise.score)}/100 — ${escaparHtml(analise.veredito || "")}</strong>
+    <p class="muted-sm" style="margin:8px 0 0">${escaparHtml(analise.feedback || "")}</p>
+    <p class="muted-sm" style="margin:4px 0 0">${rotulo}: ${(analise.atendidos || []).map(escaparHtml).join(", ") || "nenhuma ainda"}${faltTxt} · Números no texto: ${analise.temNumero ? "sim" : "não"} · Link: ${linkTxt}</p>
+    <p class="muted-sm" style="margin:4px 0 0">Pré-validação automática pelos critérios do desafio.</p>
+  </div>`;
+}
+
 async function enviarDrawer() {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
+    abrirModalCadastro();
+    return;
+  }
   const urlInput = document.getElementById("drawer-url");
   const textoInput = document.getElementById("drawer-texto");
-  const url = (urlInput?.value || "").trim() || "https://github.com/talento/entrega-verdehubskills";
+  const url = (urlInput?.value || "").trim();
   const d = DATA.desafios.find((x) => x.id === desafioSelecionadoId) || DATA.desafios[0];
+  if (!d) return mostrarToast("Nenhum desafio está disponível no momento.");
+  if (!url) return mostrarToast("Informe o link da sua entrega antes de enviar.");
 
+  let submissaoId = null;
+  let analiseIA = null;
   if (apiOnline) {
     try {
-      await apiFetch("/api/submissoes", {
+      const resp = await apiFetch("/api/submissoes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // O talento do seed é o do token; o servidor recusa entrega em nome de outro perfil.
         body: JSON.stringify({
-          talentoId: (sessaoAtual && sessaoAtual.talentoId) || 2,
+          talentoId: sessaoAtual && sessaoAtual.talentoId,
           desafioId: d.id,
-          urlEntrega: url
+          urlEntrega: url,
+          resumo: textoInput?.value || ""
         })
       });
-    } catch (_) {}
+      const resposta = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(resposta.erro || resposta.message || "Não foi possível registrar a entrega.");
+      submissaoId = resposta.submissaoId;
+      analiseIA = resposta.analiseIA || null;
+    } catch (error) {
+      mostrarToast(error.message || "Não foi possível conectar à API para registrar a entrega.");
+      return;
+    }
   }
 
-  const analiseIA = await validarComIA();
+  if (analiseIA) exibirAnaliseIA(analiseIA);
+  else analiseIA = await validarComIA();
   submissoesHistorico.unshift({
+    submissaoId,
     desafioId: d.id,
     titulo: d.titulo,
     url,
     resumo: textoInput?.value || "",
     codigo: obterTalentoAtivo()?.codigo || "TALENTO-#087",
     trilhaId: d.trilhaId,
-    status: analiseIA.score >= 75 ? "Pré-validado por IA" : "Pendente",
+    status: apiOnline ? "Pendente" : (analiseIA.score >= 75 ? "Pré-validado por IA" : "Pendente"),
     xp: d.xpRecompensa,
     scoreIA: analiseIA.score,
     feedbackIA: analiseIA.feedback,
@@ -1937,7 +2036,6 @@ async function enviarDrawer() {
   if (urlInput) urlInput.value = "";
   if (textoInput) textoInput.value = "";
 
-  // Recarrega o perfil do servidor: a entrega já conta em "desafios entregues".
   await carregarPerfilDoTalentoLogado();
   await carregarMinhasEntregas();
   renderTudo();
@@ -1959,7 +2057,10 @@ function renderVagas() {
     return matchTexto && matchCidade && matchModal;
   });
 
-  filtradas.sort((a, b) => aderenciaVaga(obterTalentoAtivo(), b) - aderenciaVaga(obterTalentoAtivo(), a));
+  const perfilTalento = sessaoAtual && sessaoAtual.role === "talento" ? obterTalentoAtivo() : null;
+  if (perfilTalento) {
+    filtradas.sort((a, b) => aderenciaVaga(perfilTalento, b) - aderenciaVaga(perfilTalento, a));
+  }
   const contagem = document.getElementById("vagas-contagem");
   if (contagem) {
     contagem.innerHTML = `<strong>${filtradas.length} oportunidades</strong> ${cidade ? `em ${cidade}` : "em todas as cidades"}`;
@@ -1972,8 +2073,7 @@ function renderVagas() {
             descricao: "Oportunidade aberta com triagem inicial às cegas por competências.",
             tags: ["Competências Validadas", "ESG"]
           };
-          const pct = aderenciaVaga(obterTalentoAtivo(), v);
-          // Vaga em que o talento já se candidatou fica cinza e sem o botão de candidatar.
+          const pct = perfilTalento ? aderenciaVaga(perfilTalento, v) : null;
           const jaCandidatou = (MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id);
           return `
             <div class="surface-card${jaCandidatou ? " vaga-candidatada" : ""}">
@@ -1981,7 +2081,9 @@ function renderVagas() {
                 <span class="muted-sm"><strong>${v.empresa}</strong></span>
                 ${jaCandidatou
                   ? '<span class="pill-outline">✓ já me candidatei</span>'
-                  : `<span class="pill-green-soft">${idx === 0 ? "★ Mais combina · " : ""}${fmtPct(pct)}% de aderência</span>`}
+                  : perfilTalento
+                    ? `<span class="pill-green-soft">${idx === 0 ? "★ Mais combina · " : ""}${fmtPct(pct)}% de aderência</span>`
+                    : '<span class="pill-green-soft">Vaga disponível</span>'}
               </div>
               <h3 style="margin:10px 0 4px;font-size:18px">${v.titulo}</h3>
               <p class="muted-sm" style="margin:0 0 10px">${v.municipio}, ${v.estado || "RS"} · ${v.modalidade} · ${v.status}</p>
@@ -1993,7 +2095,9 @@ function renderVagas() {
                 <button class="btn-outline-sm" onclick="verVagaModal(${v.id})">Ver requisitos</button>
                 ${jaCandidatou
                   ? '<button class="btn-outline-sm" disabled style="opacity:.5;cursor:default">Candidatura em análise</button>'
-                  : `<button class="btn-primary-sm" onclick="candidatarVaga(${v.id})">Candidatar-me →</button>`}
+                  : perfilTalento
+                    ? `<button class="btn-primary-sm" onclick="candidatarVaga(${v.id})">Candidatar-me →</button>`
+                    : `<button class="btn-primary-sm" onclick="${sessaoAtual ? "abrirModalLogin('talento')" : "abrirModalCadastro()"}">${sessaoAtual ? "Entrar como talento" : "Cadastrar-se para candidatar"} →</button>`}
               </div>
             </div>
           `;
@@ -2023,12 +2127,13 @@ function verVagaModal(vagaId) {
     <div style="display:flex;gap:10px;margin-top:18px">
       ${(MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id)
         ? '<button class="btn-primary-sm" disabled style="opacity:.6;cursor:default">Candidatura já enviada</button>'
-        : `<button class="btn-primary-sm" onclick="fecharModal(); candidatarVaga(${v.id})">Candidatar-me agora</button>`}
+        : sessaoAtual && sessaoAtual.role === "talento"
+          ? `<button class="btn-primary-sm" onclick="fecharModal(); candidatarVaga(${v.id})">Candidatar-me agora</button>`
+          : `<button class="btn-primary-sm" onclick="fecharModal(); ${sessaoAtual ? "abrirModalLogin('talento')" : "abrirModalCadastro()"}">${sessaoAtual ? "Entrar como talento" : "Criar conta para candidatar"}</button>`}
     </div>
   `);
 }
 
-/** Candidaturas reais no servidor: o talento se candidata e o recrutador vê na triagem. */
 async function carregarMinhasCandidaturas() {
   if (!sessaoAtual || sessaoAtual.role !== "talento" || !apiOnline) {
     MINHAS_CANDIDATURAS = [];
@@ -2044,6 +2149,11 @@ async function carregarMinhasCandidaturas() {
 }
 
 async function enviarCandidatura(vagaId) {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
+    if (sessaoAtual) abrirModalLogin("talento");
+    else abrirModalCadastro();
+    return;
+  }
   try {
     const resp = await apiFetch("/api/candidaturas", {
       method: "POST",
@@ -2053,7 +2163,6 @@ async function enviarCandidatura(vagaId) {
     if (!resp.ok) throw new Error(d.erro || "Não foi possível registrar a candidatura.");
     mostrarToast(d.mensagem || "Candidatura enviada.");
     await carregarMinhasCandidaturas();
-    // A vaga fica cinza na hora, aqui mesmo, sem depender de buscar de novo.
     if (typeof renderVagas === "function") renderVagas();
     if (typeof renderVagasTalento === "function") renderVagasTalento();
   } catch (e) {
@@ -2062,8 +2171,12 @@ async function enviarCandidatura(vagaId) {
 }
 
 function candidatarVaga(vagaId) {
+  if (!sessaoAtual || sessaoAtual.role !== "talento") {
+    if (sessaoAtual) abrirModalLogin("talento");
+    else abrirModalCadastro();
+    return;
+  }
   if (sessaoAtual && sessaoAtual.role === "talento" && apiOnline) {
-    // Já candidatado: só avisa. Se não, marca na hora (a vaga fica cinza sem precisar buscar de novo).
     if ((MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === vagaId)) {
       mostrarToast("Você já se candidatou a esta vaga: ela está em Candidaturas.");
       return;
@@ -2088,9 +2201,9 @@ function candidatarVaga(vagaId) {
     codigo: ativo.codigo,
     nomeDesbloqueado: null,
     vagaId,
-    vaga: `Vaga ${vagaId} · ${v ? v.titulo : "Oportunidade"}`,
+    vaga: v ? v.titulo : "Oportunidade",
     status: "Em Triagem às Cegas",
-    observacao: "Identidade preservada até a solicitação de entrevista."
+    observacao: "Sua candidatura foi registrada. Acompanhe as atualizações por aqui."
   });
   renderCandidaturas();
   renderKanban();
@@ -2112,28 +2225,28 @@ function renderCandidaturas() {
   if (!el) return;
 
   const ativo = obterTalentoAtivo();
-  // Candidaturas do servidor. Logado como talento NADA vem do navegador (era isso que
-  // mostrava vaga de outra conta como "contratada").
   const logadoTalento = !!(sessaoAtual && sessaoAtual.role === "talento");
   const minhasCandidaturas = logadoTalento
     ? (MINHAS_CANDIDATURAS || []).map((c) => ({
         codigo: ativo ? ativo.codigo : "",
         vagaId: c.vagaId,
-        vaga: c.vaga || `Vaga ${c.vagaId}`,
+        vaga: c.vaga || DATA.vagas.find((v) => Number(v.id) === Number(c.vagaId))?.titulo || "Oportunidade",
         empresa: c.empresa || "",
+        municipio: c.municipio || c.cidade || "",
+        modalidade: c.modalidade || "",
         status: ROTULO_STATUS_CANDIDATURA[c.status] || c.status || "Em triagem",
         entrevista: c.entrevista || null,
         observacao: c.entrevista
           ? `Entrevista marcada para ${new Date(c.entrevista).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`
           : c.status === "ENTREVISTA_MARCADA"
-          ? "Entrevista marcada pelo recrutador."
+          ? "Entrevista confirmada pelo recrutador; o horário será atualizado aqui."
           : c.status === "ENTREVISTA_SOLICITADA"
             ? "Entrevista solicitada pelo recrutador: o horário aparece aqui quando for confirmado."
             : c.status === "APROVADA"
               ? "Você foi aprovado(a) nesta vaga."
               : c.status === "RECUSADA"
                 ? "Não seguiu nesta vaga. Seu perfil continua disponível para outras."
-                : "Identidade preservada até a solicitação de entrevista."
+                : "Sua candidatura está em análise pela empresa."
       }))
     : (ativo ? entrevistas.filter((item) => item.codigo === ativo.codigo) : []);
 
@@ -2151,11 +2264,11 @@ function renderCandidaturas() {
   el.innerHTML = minhasCandidaturas
     .map(
       (item) => `
-      <div class="surface-card" style="margin-bottom:14px">
+      <div class="surface-card candidatura-card" style="margin-bottom:14px">
         <div class="card-top-row">
           <div>
-            <span class="muted-sm">${escaparHtml(item.vaga)}${item.empresa ? " · " + escaparHtml(item.empresa) : ""}</span>
-            <h3 style="margin:4px 0">${escaparHtml(item.codigo)}</h3>
+            <h3 style="margin:4px 0">${escaparHtml(item.vaga || "Oportunidade")}</h3>
+            <p class="muted-sm candidatura-local" style="margin:4px 0 0">${[item.empresa, item.municipio, item.modalidade].filter(Boolean).map(escaparHtml).join(" · ")}</p>
           </div>
           <span class="pill-blue-soft">${escaparHtml(item.status)}</span>
         </div>
@@ -2173,15 +2286,8 @@ function renderRanking() {
     lista = lista.filter((t) => t.municipio.toLowerCase().includes(cidadeFiltro.toLowerCase()));
   }
 
-  // Candidatos de verdade (com candidatura registrada) sempre entram no que é exibido,
-  // senão o recrutador vê "0 de 103" e a pessoa que se candidatou não aparece.
-  const comTexto = (itens) => {
-    const candidatosReais = itens.filter((t) => t.ficticio === false || t.candidatou);
-    return candidatosReais.length ? candidatosReais.concat(itens.filter((t) => !candidatosReais.includes(t))) : itens;
-  };
-
   const montarTabela = (itens, limite) => `
-    <table>
+    <div class="ranking-table-scroll" role="region" aria-label="Ranking da vaga" tabindex="0"><table>
       <thead>
         <tr>
           <th>Posição</th>
@@ -2195,7 +2301,7 @@ function renderRanking() {
         </tr>
       </thead>
       <tbody>
-        ${comTexto(itens)
+        ${itens
           .slice(0, limite)
           .map(
             (t, idx) => `
@@ -2211,22 +2317,27 @@ function renderRanking() {
             <td><strong>${t.trilhasConcluidas || 0}</strong> de ${(DATA.trilhas || []).length} trilhas</td>
             <td><strong class="xp-green-text">${fmtPct(t.match)}%</strong></td>
             <td><strong>${fmtPct(aderenciaVaga(t, DATA.vagas.find((v) => v.id === vagaRankingId) || DATA.vagas[0]))}%</strong></td>
-            <td>
-              <button class="btn-primary-sm" onclick="solicitarEntrevista('${t.codigo}', ${t.id || 0})">Solicitar Entrevista →</button>
-            </td>
+            <td><div class="ranking-actions">${t.id
+              ? `<button class="btn-outline-sm" aria-label="Ver competências, trilhas, desafios e recomendações da IA" onclick="abrirDetalhesCandidato(${vagaRankingId}, ${Number(t.id)})">Ver competências, trilhas e IA</button>`
+              : ""}<button class="btn-primary-sm" onclick="solicitarEntrevista('${t.codigo}', ${t.id || 0})">Solicitar Entrevista →</button></div></td>
           </tr>
         `
           )
           .join("")}
       </tbody>
-    </table>
+    </table></div>
     <p class="muted-sm" style="margin-top:12px">
-      Triagem às cegas: o recrutador vê só código, cidade, XP, trilhas e Skill Match. Exibindo ${Math.min(limite, itens.length)} de ${itens.length} talentos (candidatos de verdade sempre visíveis).
+      Triagem às cegas: o recrutador vê só código, cidade, XP, trilhas e Skill Match. Exibindo ${Math.min(limite, itens.length)} de ${itens.length} perfis anônimos.
     </p>
   `;
 
   const resumoEl = document.getElementById("ranking-resumo");
-  if (resumoEl) resumoEl.innerHTML = montarTabela(lista, 5);
+  if (resumoEl) {
+    const perfisSemCandidatura = lista.filter((talento) => !talento.candidatou);
+    resumoEl.innerHTML = perfisSemCandidatura.length
+      ? montarTabela(perfisSemCandidatura, 5)
+      : '<p class="muted-sm">Os perfis ranqueados já estão listados nas candidaturas recebidas.</p>';
+  }
 
   const completoEl = document.getElementById("ranking");
   if (completoEl) completoEl.innerHTML = montarTabela(lista, Math.max(25, Math.min(30, lista.length)));
@@ -2246,7 +2357,6 @@ async function solicitarEntrevista(codigo, talentoId = 0) {
       if (resp.ok) {
         const json = await resp.json();
         if (json.nomeCompleto) nomeLiberado = json.nomeCompleto;
-        // Guarda o contato que o servidor devolveu (cadastro real), sem inventar nada.
         CONTATOS_REAIS[codigo] = { email: json.email || "", telefone: json.telefone || "" };
       }
     } catch (_) {}
@@ -2275,11 +2385,6 @@ async function solicitarEntrevista(codigo, talentoId = 0) {
   trocarAbaRecrutador("entrevistas");
 }
 
-/**
- * Contato de quem vai ser entrevistado. Nada é inventado: se o cadastro não tem
- * e-mail ou telefone, o campo aparece vazio em vez de um dado de exemplo.
- * Para conta de verdade, o contato vem do perfil salvo no servidor (PERFIL_PROPRIO).
- */
 function contatoTalento(codigo) {
   if (sessaoAtual && sessaoAtual.role === "talento" && PERFIL_PROPRIO.codigo === codigo) {
     return { email: PERFIL_PROPRIO.email || sessaoAtual.usuario || "", telefone: PERFIL_PROPRIO.telefone || "" };
@@ -2297,7 +2402,6 @@ async function agendarRapido(codigo, vaga, dias, hora) {
   const item = entrevistas.find((e) => e.codigo === codigo && (String(e.vagaId) === String(vaga) || e.vaga === vaga))
     || entrevistas.find((e) => e.codigo === codigo);
   if (!item) return;
-  // O horário tem de ficar registrado no servidor: é ele que o talento vê em Minhas candidaturas.
   const vid = item.vagaId || vaga;
   const tid = talentoDaEntrevista(item);
   if (apiOnline && vid && tid) {
@@ -2346,7 +2450,6 @@ function gerarOpcoesDiasFuturos() {
 async function decidirCandidato(codigo, vaga, aprovado, talentoId) {
   const item = entrevistas.find((e) => e.codigo === codigo && (String(e.vagaId) === String(vaga) || e.vaga === vaga));
   if (!item) return;
-  // Registra a decisão na candidatura: é isso que tira a pessoa de "em triagem".
   if (apiOnline) {
     const tid = talentoId || talentoDaEntrevista(item);
     const vid = item.vagaId || vaga;
@@ -2374,18 +2477,15 @@ async function decidirCandidato(codigo, vaga, aprovado, talentoId) {
   salvarEstado();
   renderKanban();
   mostrarToast(aprovado ? `${codigo} aprovado(a) para a vaga.` : `${codigo} não aprovado(a) nesta vaga.`);
-  // A visão geral e a triagem precisam refletir a decisão na hora.
   await carregarCandidaturasRecebidas();
   await carregarCandidaturasRecebidasAdmin();
   if (document.getElementById("rtab-triagem") && !document.getElementById("rtab-triagem").classList.contains("hidden")) renderRanking();
 }
 
-/** Entrevista já marcada? Antes disso o candidato segue anônimo; depois o nome aparece. */
 function entrevistaLiberada(item) {
   return !!item.agendamento || item.status === "Entrevista Confirmada" || item.status === "Concluída / Contratada";
 }
 
-/** Talento da entrevista: o do card ou, se faltar, o único candidato daquela vaga na triagem. */
 function talentoDaEntrevista(item) {
   const cand = (CANDIDATURAS_RECEBIDAS || []).flatMap((b) => b.lista || [])
     .find((c) => Number(c.vaga?.id ?? c.vagaId) === Number(item?.vagaId) && c.codigo === item?.codigo);
@@ -2437,7 +2537,6 @@ function renderKanban() {
                 <small class="muted">${item.observacao}</small>
                 ${
                   (() => {
-                    // Anonimato só vale ANTES da entrevista marcada: depois, nome e contato são do candidato.
                     if (!entrevistaLiberada(item)) return "";
                     const c = contatoTalento(item.codigo);
                     const linhas = [];
@@ -2493,7 +2592,7 @@ function renderKanban() {
     .join("");
 }
 
-function publicarVaga() {
+async function publicarVaga() {
   const titulo = document.getElementById("nv-titulo")?.value.trim();
   const empresa = document.getElementById("nv-empresa")?.value.trim() || "Nexo Tecnologia & Sustentabilidade";
   const cidade = document.getElementById("nv-cidade")?.value.trim() || "Porto Alegre";
@@ -2502,6 +2601,29 @@ function publicarVaga() {
   if (!titulo) {
     mostrarToast("Informe o título da vaga antes de publicar.");
     return;
+  }
+
+  if (apiOnline) {
+    try {
+      const resp = await apiFetch("/api/vagas", {
+        method: "POST",
+        body: JSON.stringify({ titulo, municipio: cidade, modalidade })
+      });
+      const dados = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível publicar a vaga.");
+      DATA.vagas.push(dados);
+      vagaRankingId = Number(dados.id);
+      atualizarSeletorVagasRanking();
+      renderVagas();
+      renderVagasTalento();
+      mostrarToast(`Vaga "${dados.titulo}" publicada para ${dados.empresa}.`);
+      trocarAbaRecrutador("triagem");
+      carregarRankingDaApi();
+      return;
+    } catch (error) {
+      mostrarToast(error.message || "Não foi possível publicar a vaga.");
+      return;
+    }
   }
 
   const novoId = Math.max(...DATA.vagas.map((v) => v.id)) + 1;
@@ -2514,9 +2636,6 @@ function publicarVaga() {
   trocarAbaRecrutador("triagem");
 }
 
-// =========================================================
-// PAINEL DO ADMINISTRADOR (criar login de recrutador, ativar/desativar)
-// =========================================================
 let ultimaSenhaTemporaria = "";
 
 async function carregarUsuariosAdmin() {
@@ -2562,6 +2681,61 @@ function escaparHtml(texto) {
   return String(texto == null ? "" : texto).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+function formatarCnpj(campo) {
+  const digitos = String(campo.value || "").replace(/\D/g, "").slice(0, 14);
+  campo.value = digitos
+    .replace(/^(\d{2})(\d)/, "$1.$2")
+    .replace(/^(\d{2}\.\d{3})(\d)/, "$1.$2")
+    .replace(/^(\d{2}\.\d{3}\.\d{3})(\d)/, "$1/$2")
+    .replace(/^(\d{2}\.\d{3}\.\d{3}\/\d{4})(\d{1,2})$/, "$1-$2");
+}
+
+function cnpjValido(valor) {
+  const digitos = String(valor || "").replace(/\D/g, "");
+  if (!/^\d{14}$/.test(digitos) || /^(\d)\1{13}$/.test(digitos)) return false;
+  const calcular = (base, pesos) => {
+    const soma = [...base].reduce((total, digito, indice) => total + Number(digito) * pesos[indice], 0);
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+  const primeiro = calcular(digitos.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const segundo = calcular(digitos.slice(0, 12) + primeiro, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return digitos.endsWith(`${primeiro}${segundo}`);
+}
+
+function trocarAbaAdmin(aba) {
+  document.querySelectorAll(".admin-tab-pane").forEach((painel) => painel.classList.add("hidden"));
+  const painel = document.getElementById(`admin-tab-${aba}`);
+  if (painel) painel.classList.remove("hidden");
+  document.querySelectorAll(".admin-tabs [data-atab]").forEach((botao) => {
+    botao.classList.toggle("ativo", botao.dataset.atab === aba);
+  });
+  if (aba === "candidaturas") carregarCandidaturasRecebidasAdmin();
+  if (aba === "talentos") carregarModeracaoAdmin();
+  if (aba === "vagas") carregarVagasAdmin();
+  if (aba === "acessos") carregarUsuariosAdmin();
+}
+
+async function carregarVagasAdmin() {
+  const alvo = document.getElementById("admin-vagas-lista");
+  if (!alvo || !apiOnline) return;
+  try {
+    const resposta = await apiFetch("/api/vagas");
+    const vagas = await resposta.json().catch(() => []);
+    if (!resposta.ok) throw new Error("Não foi possível carregar as vagas.");
+    const unicas = [...new Map((Array.isArray(vagas) ? vagas : []).map((vaga) => [Number(vaga.id), vaga])).values()];
+    DATA.vagas = modoDemonstracao ? mesclarPorId(DATA.vagas, unicas) : unicas;
+    alvo.innerHTML = unicas.length ? `<div class="vagas-cards-grid">${unicas.map((vaga) => `
+      <article class="surface-card">
+        <div class="card-top-row"><strong>${escaparHtml(vaga.empresa || "Empresa")}</strong><span class="pill-green-soft">${escaparHtml(vaga.status || "ativa")}</span></div>
+        <h3>${escaparHtml(vaga.titulo)}</h3>
+        <p class="muted-sm">${escaparHtml(vaga.municipio)} · ${escaparHtml(vaga.modalidade || "—")}</p>
+      </article>`).join("")}</div>` : '<p class="muted-sm">Nenhuma vaga publicada.</p>';
+  } catch (error) {
+    alvo.innerHTML = `<p class="muted-sm">${escaparHtml(error.message)}</p>`;
+  }
+}
+
 async function criarRecrutadorAdmin(event) {
   event.preventDefault();
   const empresa = (document.getElementById("admin-empresa")?.value || "").trim();
@@ -2576,13 +2750,21 @@ async function criarRecrutadorAdmin(event) {
     if (saida) saida.innerHTML = '<span style="color:#f87171">Preencha empresa, responsável e e-mail.</span>';
     return;
   }
+  if (!cnpjValido(cnpj)) {
+    if (saida) saida.innerHTML = '<span style="color:#f87171">Informe um CNPJ válido, com 14 dígitos e verificadores corretos.</span>';
+    document.getElementById("admin-cnpj")?.focus();
+    return;
+  }
   try {
     const resp = await apiFetch("/api/admin/recrutadores", {
       method: "POST",
       body: JSON.stringify({ nomeEmpresa: empresa, responsavel, email, emailContato, telefone, cnpj, site })
     });
     const dados = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar o recrutador.");
+    if (!resp.ok) {
+      const detalhes = dados.fields ? Object.values(dados.fields).join(" ") : "";
+      throw new Error(dados.erro || dados.message || detalhes || "Não foi possível criar o recrutador.");
+    }
     ultimaSenhaTemporaria = dados.senhaTemporaria;
     if (saida) {
       saida.innerHTML = `<div class="drawer-box" style="padding:12px">
@@ -2601,7 +2783,6 @@ async function criarRecrutadorAdmin(event) {
   }
 }
 
-/** Abre a foto em tamanho grande, sem sair da plataforma. */
 const FOTOS_MODERACAO = {};
 
 function verFotoModal(nome, talentoId) {
@@ -2616,7 +2797,6 @@ function verFotoModal(nome, talentoId) {
     <img src="${escaparHtml(foto)}" alt="Foto do perfil" style="width:100%;max-width:420px;border-radius:12px;border:1px solid var(--border-strong)" />`);
 }
 
-/** Admin conclui a eliminação que o titular pediu (a conta fica listada até aqui). */
 async function eliminarContaAdmin(usuarioId) {
   if (!window.confirm("Eliminar esta conta definitivamente? Os dados anonimizados serão apagados.")) return;
   try {
@@ -2646,9 +2826,6 @@ async function alternarAtivoUsuario(usuarioId, ativo) {
   } catch (_) {}
 }
 
-// ---------------------------------------------------------
-// MODERAÇÃO DE PERFIS (admin): foto e conteúdo antes da entrevista
-// ---------------------------------------------------------
 function seloModeracao(status) {
   if (status === "APROVADO") return '<span class="pill-green-soft">aprovado</span>';
   if (status === "BLOQUEADO") return '<span class="pill-outline" style="border-color:#b91c1c;color:#f87171">bloqueado</span>';
@@ -2713,7 +2890,6 @@ async function carregarModeracaoAdmin() {
   }
 }
 
-/** Perfis já aprovados: o admin consulta os dados salvos quando quiser. */
 function renderPerfisAprovadosAdmin(lista) {
   const caixa = document.getElementById("admin-aprovados");
   if (!caixa) return;
@@ -2741,7 +2917,6 @@ function renderPerfisAprovadosAdmin(lista) {
   }).join("");
 }
 
-/** O admin precisa ver TUDO antes de aprovar: dados, endereço, currículo, foto e competências. */
 async function verPerfilModeracao(talentoId) {
   try {
     const resp = await apiFetch(`/api/moderacao/perfis/${talentoId}`);
@@ -2804,9 +2979,6 @@ function bloquearPerfil(talentoId) {
   moderarPerfil(talentoId, "BLOQUEADO", motivo);
 }
 
-// ---------------------------------------------------------
-// CURRÍCULO DO TALENTO LOGADO (salvo neste navegador, por conta)
-// ---------------------------------------------------------
 function lerCurriculo() {
   return (PERFIL_PROPRIO && PERFIL_PROPRIO.curriculo) || {};
 }
@@ -2817,7 +2989,6 @@ function percentualCurriculo(cur) {
   return Math.round((preenchidos / campos.length) * 100);
 }
 
-/** Preenche o formulário do perfil com o que já está salvo na conta. */
 function abrirCurriculo() {
   if (!sessaoAtual || sessaoAtual.role !== "talento") {
     mostrarToast("Entre como talento para editar o seu perfil.");
@@ -2886,7 +3057,6 @@ function fecharModalCurriculo() {
   if (modal) modal.classList.add("hidden");
 }
 
-/** Busca o endereço pelo CEP (ViaCEP). Só preenche o que estiver vazio. */
 async function buscarCep(valor) {
   const cep = (valor || "").replace(/\D/g, "");
   if (cep.length !== 8) return;
@@ -2911,14 +3081,12 @@ async function buscarCep(valor) {
   }
 }
 
-/** Lê a imagem escolhida no computador e guarda como foto do perfil (sem site externo). */
 function escolherFotoPerfil(input) {
   const campo = input || document.getElementById("cur-foto-arquivo");
   const aviso = document.getElementById("cur-foto-aviso");
   if (aviso) { aviso.textContent = ""; aviso.classList.add("hidden"); }
   const arquivo = campo && campo.files && campo.files[0];
   if (!arquivo) {
-    // O navegador não entrega o arquivo quando ele é grande demais ou o campo foi limpo.
     mostrarToast("Nenhum arquivo escolhido. Clique em Escolher arquivo e selecione uma imagem de até 2 MB.");
     if (aviso) {
       aviso.textContent = "Nenhuma imagem foi escolhida. Se o arquivo tem mais de 2 MB, reduza e tente de novo.";
@@ -2985,7 +3153,6 @@ function removerFotoPerfil() {
   mostrarToast("Foto marcada para remoção. Clique em salvar.");
 }
 
-/** Data ISO da pessoa que faz 16 anos hoje: nenhuma data depois dela é aceita. */
 function limiteNascimento16() {
   const hoje = new Date();
   const limite = new Date(hoje.getFullYear() - 16, hoje.getMonth(), hoje.getDate());
@@ -2993,7 +3160,6 @@ function limiteNascimento16() {
   return iso;
 }
 
-/** A plataforma só aceita quem tem 16 anos ou mais (completos hoje já valem). */
 function idadeEmAnos(dataIso) {
   if (!dataIso) return null;
   const d = new Date(dataIso + "T00:00:00");
@@ -3009,7 +3175,6 @@ function idadeEmAnos(dataIso) {
 async function salvarCurriculo(event) {
   event.preventDefault();
   const val = (id) => (document.getElementById(id)?.value || "").trim();
-  // Idade mínima: 16 anos (quem completa hoje pode se cadastrar).
   const nascimento = val("cur-nascimento");
   if (nascimento) {
     const idade = idadeEmAnos(nascimento);
@@ -3058,7 +3223,6 @@ async function salvarCurriculo(event) {
         sessionStorage.setItem("vhs_sessao", JSON.stringify(sessaoAtual));
       } catch (_) {}
     }
-    // O que acabou de ser digitado fica guardado: Meus dados abre preenchido mesmo sem rede.
     PERFIL_PROPRIO.telefone = corpo.telefone;
     PERFIL_PROPRIO.cep = corpo.cep;
     PERFIL_PROPRIO.logradouro = corpo.logradouro;
@@ -3083,7 +3247,6 @@ async function salvarCurriculo(event) {
   }
 }
 
-/** Painel de primeiros passos: currículo, trilhas e desafios da própria conta. */
 function atualizarPainelNovoTalento() {
   const caixa = document.getElementById("boas-vindas-novo");
   if (!caixa) return;
@@ -3102,7 +3265,6 @@ function atualizarPainelNovoTalento() {
   const aprovados = PERFIL_PROPRIO.desafiosAprovados || 0;
   const comps = (PERFIL_PROPRIO.competencias || []).length;
   const xpAtual = PERFIL_PROPRIO.xp || 0;
-  // Título e texto acompanham o estado real do perfil: nada de dizer "conta zerada" para quem já tem XP.
   const titulo = document.getElementById("passo-titulo");
   if (titulo) titulo.textContent = (xpAtual > 0 || aprovados > 0)
     ? "Seu perfil está evoluindo."
@@ -3128,9 +3290,6 @@ function atualizarPainelNovoTalento() {
   }
 }
 
-// ---------------------------------------------------------
-// LGPD: transparência, revogação e exclusão (o titular manda nos próprios dados)
-// ---------------------------------------------------------
 function rotuloFinalidade(f) {
   return f === "MARKETING" ? "Comunicações e novidades por e-mail" : "Termos de Uso e Política de Privacidade";
 }
@@ -3213,6 +3372,16 @@ async function abrirMeusDados() {
           <button class="btn-outline-sm" style="margin-top:10px" onclick="fecharModalLgpd(); abrirCurriculo()">Corrigir meus dados</button>
         </div>`;
       })()}
+      <h4 style="margin:12px 0 8px">Segurança da conta</h4>
+      <div class="drawer-box" style="padding:12px;margin-bottom:12px">
+        <div class="card-top-row">
+          <div>
+            <strong>Senha de acesso</strong><br>
+            <span class="muted-sm">Alterar a senha mantém sua conta protegida.</span>
+          </div>
+          <button class="btn-outline-sm" onclick="fecharModalLgpd(); abrirModalTrocarSenha()">Alterar senha</button>
+        </div>
+      </div>
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
       ${cons || '<div class="drawer-box" style="padding:10px;margin-bottom:8px"><span class="muted-sm">Você aceitou os Termos de Uso e a Política de Privacidade ao criar a conta.</span></div>'}
       ${consentimentoMarketing ? "" : `<div class="drawer-box" style="padding:10px;margin-bottom:8px">
@@ -3238,7 +3407,6 @@ async function abrirMeusDados() {
       <p class="muted-sm" style="margin-top:10px">Encarregado de dados (DPO): dpo@verdehubskills.com.br</p>
     `;
   } catch (e) {
-    // A API falhou: mostra o que o próprio titular já guardou nesta sessão, em vez de tudo vazio.
     const local = perfilLocalDoTalento();
     corpo.innerHTML = `
       <p class="muted-sm" style="margin:0 0 10px">Não foi possível falar com o servidor agora: abaixo estão os
@@ -3254,7 +3422,6 @@ async function abrirMeusDados() {
   }
 }
 
-/** O que está guardado no navegador para o talento logado (usado quando a API não responde). */
 function perfilLocalDoTalento() {
   try {
     const bruto = sessionStorage.getItem("vhs_perfil") || localStorage.getItem("vhs_perfil");
@@ -3265,7 +3432,7 @@ function perfilLocalDoTalento() {
 }
 
 function linhaDado(rotulo, valor) {
-  return `<div style="display:flex;gap:8px;padding:2px 0"><span class="muted-sm" style="min-width:130px">${rotulo}</span><span>${escaparHtml(valor || "—")}</span></div>`;
+  return `<div class="profile-data-row"><span class="muted-sm">${rotulo}</span><span class="profile-data-value">${escaparHtml(valor || "—")}</span></div>`;
 }
 
 function fecharMeusDados() {
@@ -3273,7 +3440,6 @@ function fecharMeusDados() {
   if (modal) modal.classList.add("hidden");
 }
 
-/** Registra a escolha de novidades feita depois do cadastro (aceitar ou recusar). */
 async function decidirMarketing(aceito) {
   try {
     const resp = await apiFetch("/api/lgpd/consentimentos/marketing", {
@@ -3289,7 +3455,6 @@ async function decidirMarketing(aceito) {
 }
 
 async function revogarConsentimento(finalidade) {
-  // Termos/Política não se revogam (só excluindo a conta). Marketing é a única escolha opcional.
   if (String(finalidade).toUpperCase() !== "MARKETING") {
     mostrarToast("Os Termos e a Política de Privacidade são condição para ter conta: para encerrar, exclua a conta em Meus dados.");
     return;
@@ -3323,6 +3488,12 @@ async function confirmarExclusaoConta(event) {
 }
 
 function navegar(secaoId) {
+  document.getElementById("nav-principal")?.classList.remove("nav-mobile-aberta");
+  const botaoMenu = document.getElementById("btn-menu-mobile");
+  botaoMenu?.setAttribute("aria-expanded", "false");
+  botaoMenu?.setAttribute("aria-label", "Abrir menu");
+  fecharDesafioModal();
+
   if (ROTAS_TALENTO.includes(secaoId)) {
     if (!sessaoAtual) {
       abrirModalLogin("talento");
@@ -3357,16 +3528,21 @@ function navegar(secaoId) {
       mostrarToast("Acesso negado: só o administrador da plataforma gerencia acessos.");
       return;
     }
-    carregarUsuariosAdmin();
-    carregarModeracaoAdmin();
+    if (secaoId === "admin-gestao") {
+      carregarCandidaturasRecebidasAdmin();
+      carregarVagasAdmin();
+      carregarUsuariosAdmin();
+      carregarModeracaoAdmin();
+    }
   }
 
   document.querySelectorAll(".view-section").forEach((sec) => sec.classList.add("hidden"));
   const alvo = document.getElementById(secaoId);
   if (alvo) alvo.classList.remove("hidden");
 
+  const navAtivo = secaoId === "admin-gestao" ? "admin" : secaoId;
   document.querySelectorAll(".mainnav button").forEach((btn) => {
-    btn.classList.toggle("ativo", btn.dataset.nav === secaoId);
+    btn.classList.toggle("ativo", btn.dataset.nav === navAtivo);
   });
 
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3412,9 +3588,7 @@ function blocoCandidaturasHTML() {
 async function solicitarEntrevistaCandidatura(codigo, vagaId) {
   const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
   const talento = DATA.talentos.find((x) => x.codigo === codigo) || { codigo };
-  // Nome do candidato (o servidor devolve o nome completo ao liberar a entrevista).
   let nomeReal = talento.nome || "";
-  // Registra no servidor (desbloqueia identidade e contato para o recrutador).
   if (apiOnline) {
     try {
       const resp = await apiFetch("/api/recrutamento/solicitar-entrevista", {
@@ -3429,7 +3603,6 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
       }
     } catch (_) {}
   }
-  // Entra na coluna "Aguardando agendamento" do Kanban (sem duplicar).
   const jaExiste = entrevistas.find((e) => e.codigo === codigo && Number(e.vagaId) === Number(vagaId));
   if (!jaExiste) {
     entrevistas.unshift({
@@ -3450,7 +3623,6 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
   if (funilEnt) funilEnt.textContent = String(entrevistas.length);
   trocarAbaRecrutador("entrevistas");
   mostrarToast(`Entrevista de ${codigo} solicitada. Escolha o horário na coluna "Aguardando agendamento".`);
-  // Leva direto ao seletor de data/hora dessa entrevista.
   const card = [...document.querySelectorAll("#kanban .kanban-card")]
     .find((el) => el.innerText.includes(codigo));
   if (card) {
@@ -3463,13 +3635,50 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
 let CANDIDATURAS_RECEBIDAS = [];
 let FILA_ENTREGAS = [];
 
-/**
- * Linha de candidato na triagem. Tudo que decide vem do servidor: XP, aderência à vaga,
- * competências e a leitura da IA (pontos fortes, pontos fracos, recomendação).
- * Nome, foto, gênero e CEP nunca aparecem aqui: isso só depois da entrevista marcada.
- */
+function sincronizarKanbanComCandidaturas(blocos) {
+  if (!Array.isArray(blocos) || !blocos.length) return;
+  for (const bloco of blocos) {
+    const vaga = bloco.vaga || {};
+    for (const c of bloco.lista || []) {
+      const status = String(c.status || "").toUpperCase();
+      if (!["ENTREVISTA_SOLICITADA", "ENTREVISTA_MARCADA", "APROVADA", "RECUSADA"].includes(status)) {
+        continue;
+      }
+      const existe = entrevistas.find((e) =>
+        e.codigo === c.codigo && Number(e.vagaId) === Number(vaga.id)
+      );
+      if (!existe) {
+        entrevistas.push({
+          codigo: c.codigo,
+          talentoId: Number(c.talentoId || 0) || null,
+          vagaId: Number(vaga.id),
+          vaga: vaga.titulo || c.vaga || `Vaga ${vaga.id}`,
+          nomeDesbloqueado: "",
+          status: status === "ENTREVISTA_SOLICITADA"
+            ? "Aguardando agendamento"
+            : status === "ENTREVISTA_MARCADA"
+              ? "Entrevista Confirmada"
+              : "Concluída / Contratada",
+          agendamento: c.entrevista
+            ? new Date(c.entrevista).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+            : "",
+          observacao: status === "ENTREVISTA_SOLICITADA"
+            ? "Entrevista solicitada a partir da candidatura."
+            : status === "ENTREVISTA_MARCADA"
+              ? "Entrevista confirmada a partir da candidatura."
+              : "Decisão registrada nesta candidatura.",
+          decisao: status === "APROVADA" ? "Aprovado" : status === "RECUSADA" ? "Não aprovado" : ""
+        });
+      }
+    }
+  }
+  salvarEstado();
+  renderKanban();
+}
+
 function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
   const tal = DATA.talentos.find((t) => Number(t.id) === Number(c.talentoId)) || { codigo: c.codigo, competencias: [] };
+  const talentoId = c.talentoId ?? tal.id;
   const ader = typeof c.aderencia === "number" ? c.aderencia : aderenciaVaga(tal, vaga);
   const match = typeof c.match === "number" ? c.match : calcularMatch(tal);
   const comps = (c.competencias || tal.competencias || [])
@@ -3488,6 +3697,7 @@ function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
   return `
     <div class="cand-linha">
       <div class="cand-info">
+        <span class="cand-vaga">Vaga ${vaga.id} · ${escaparHtml(vaga.titulo || c.vaga || "Oportunidade")}</span>
         <strong class="cand-codigo">${escaparHtml(c.codigo)}</strong>
         <span class="muted-sm">${escaparHtml(c.municipio || tal.municipio || "")} · <strong>${c.xp ?? tal.xp ?? 0} XP</strong> · aderência <strong class="xp-green-text">${fmtPct(ader)}%</strong> · skill match ${fmtPct(match)}%</span>
         <small class="muted">Competências: ${comps}</small>
@@ -3499,6 +3709,7 @@ function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
         </div>` : ""}
       </div>
       <div class="cand-acoes">
+        ${talentoId != null ? `<button class="btn-outline-sm" aria-label="Ver detalhes anônimos de ${escaparHtml(c.codigo)}" onclick="abrirDetalhesCandidato(${Number(vaga.id)}, ${Number(talentoId)})">Ver competências, trilhas e IA</button>` : ""}
         <span class="pill-outline">${status}</span>
         ${mostrarAcoes && !decidida ? `
           ${c.status === "ENTREVISTA_SOLICITADA" || c.status === "ENTREVISTA_MARCADA"
@@ -3510,7 +3721,6 @@ function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
     </div>`;
 }
 
-/** Recusa registrada no servidor: a candidatura muda de status e sai das ações da triagem. */
 async function recusarCandidatura(codigo, vagaId) {
   const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
   const ok = window.confirm(`Recusar a candidatura de ${codigo} para "${vaga.titulo || "esta vaga"}"?`);
@@ -3541,25 +3751,52 @@ async function recusarCandidatura(codigo, vagaId) {
 }
 
 
-/** Mesmas candidaturas, na Visão geral do ADMIN (ele precisa ver a triagem sem trocar de aba). */
+function deduplicarCandidaturas(lista, vagaFallback) {
+  const vistos = new Set();
+  return (Array.isArray(lista) ? lista : []).filter((candidatura) => {
+    const vagaId = candidatura.vagaId ?? candidatura.vaga?.id ?? vagaFallback;
+    const talentoId = candidatura.talentoId ?? candidatura.talento?.id;
+    const chave = talentoId != null && vagaId != null
+      ? `${Number(talentoId)}:${Number(vagaId)}`
+      : candidatura.candidaturaId != null || candidatura.id != null
+        ? `candidatura:${candidatura.candidaturaId ?? candidatura.id}`
+        : null;
+    if (!chave || vistos.has(chave)) return false;
+    vistos.add(chave);
+    return true;
+  });
+}
+
 async function carregarCandidaturasRecebidasAdmin() {
   const alvo = document.getElementById("candidaturas-recebidas-admin");
-  if (!alvo || !sessaoAtual || sessaoAtual.role !== "admin" || !apiOnline) return;
+  if (!alvo || !sessaoAtual || sessaoAtual.role !== "admin") return;
+  if (!apiOnline) {
+    alvo.innerHTML = '<p class="muted-sm">Não foi possível carregar as candidaturas porque a API está indisponível.</p>';
+    return;
+  }
   try {
     const resp = await apiFetch("/api/vagas");
-    if (!resp.ok) return;
+    if (!resp.ok) {
+      const erro = await resp.json().catch(() => ({}));
+      throw new Error(erro.erro || `Falha ao listar vagas (${resp.status}).`);
+    }
     const vagas = await resp.json();
+    if (!Array.isArray(vagas)) throw new Error("A API retornou uma lista de vagas inválida.");
     const blocos = [];
-    for (const v of Array.isArray(vagas) ? vagas : []) {
+    for (const v of vagas) {
       const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
-      if (!r.ok) continue;
-      const lista = await r.json();
-      if (Array.isArray(lista) && lista.length) blocos.push({ vaga: v, lista });
+      if (!r.ok) {
+        const erro = await r.json().catch(() => ({}));
+        throw new Error(erro.erro || `Falha ao listar candidaturas da vaga ${v.id} (${r.status}).`);
+      }
+      const lista = deduplicarCandidaturas(await r.json(), v.id);
+      if (lista.length) blocos.push({ vaga: v, lista });
     }
     if (!blocos.length) {
       alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda. Quando um talento se candidatar, ela aparece aqui.</p>';
       return;
     }
+    sincronizarKanbanComCandidaturas(blocos);
     alvo.innerHTML = blocos.map(({ vaga, lista }) => `
       <div class="drawer-box" style="padding:12px;margin-bottom:10px">
         <div class="card-top-row">
@@ -3571,10 +3808,12 @@ async function carregarCandidaturasRecebidasAdmin() {
         </div>
         ${lista.map((c) => linhaCandidatoHTML(c, vaga, false)).join("")}
       </div>`).join("");
-  } catch (_) {}
+  } catch (error) {
+    console.error("Falha ao carregar candidaturas do Admin:", error);
+    alvo.innerHTML = `<p class="muted-sm">Falha ao carregar candidaturas: ${escaparHtml(error.message || "erro inesperado")}.</p>`;
+  }
 }
 
-/** Candidaturas reais às vagas do recrutador logado, agrupadas por vaga. */
 async function carregarCandidaturasRecebidas() {
   const alvo = document.getElementById("candidaturas-recebidas");
   if (!alvo) return;
@@ -3586,31 +3825,27 @@ async function carregarCandidaturasRecebidas() {
     const resp = await apiFetch("/api/vagas");
     if (!resp.ok) throw new Error("vagas");
     const vagas = await resp.json();
-    // O servidor já decide quais vagas o recrutador pode ver (403 nas outras):
-    // aqui ficamos com todas as que ele entregou e cada uma responde por si.
-    const minhas = Array.isArray(vagas) ? vagas : [];
+    const minhas = vagasPermitidasParaSessao(vagas);
     const blocos = [];
     for (const v of minhas) {
       let lista = [];
       const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
       if (r.ok) {
         const dados = await r.json().catch(() => []);
-        if (Array.isArray(dados)) lista = dados;
+        if (Array.isArray(dados)) lista = deduplicarCandidaturas(dados, v.id);
       }
       if (!lista.length) {
-        // Plano B: o ranking da vaga também sabe quem se candidatou (candidatou: true).
         const rr = await apiFetch("/api/ranking?vaga=" + v.id);
         if (rr.ok) {
           const rank = await rr.json().catch(() => []);
-          lista = (Array.isArray(rank) ? rank : []).filter((x) => x.candidatou)
-            .map((x) => ({ talentoId: x.talentoId, codigo: x.codigo, municipio: x.municipio,
+          lista = deduplicarCandidaturas((Array.isArray(rank) ? rank : []).filter((x) => x.candidatou)
+            .map((x) => ({ vagaId: v.id, talentoId: x.talentoId, codigo: x.codigo, municipio: x.municipio,
                            xp: x.xp, status: "EM_ANALISE", data: "",
                            match: x.match, aderencia: x.aderencia, competencias: x.competencias,
-                           ia: x.ia }));
+                           ia: x.ia })), v.id);
         }
       }
-      // Decididas (aprovada/recusada) já saíram da triagem: não voltam para a lista de trabalho.
-      lista = lista.filter((c) => c.status !== "APROVADA" && c.status !== "RECUSADA");
+      lista = lista.filter((c) => !["APROVADA", "RECUSADA"].includes(String(c.status || "").toUpperCase()));
       if (!lista.length) continue;
       blocos.push({ vaga: v, lista });
     }
@@ -3619,6 +3854,7 @@ async function carregarCandidaturasRecebidas() {
       alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda. Quando um talento se candidatar a uma vaga da sua empresa, ela aparece aqui.</p>';
       return;
     }
+    sincronizarKanbanComCandidaturas(blocos);
     alvo.innerHTML = blocos.map(({ vaga, lista }) => `
       <div class="drawer-box" style="padding:12px;margin-bottom:10px">
         <div class="card-top-row">
@@ -3643,61 +3879,83 @@ function verCandidatosDaVaga(vagaId) {
   renderRanking();
 }
 
-/** Mesmo conteúdo do cartão "Candidaturas recebidas", exibido dentro da aba Entregas. */
-async function carregarCandidaturasRecebidasNaVisao() {
-  const alvo = document.getElementById("candidaturas-recrutador-visao");
-  if (!alvo || !sessaoAtual || !apiOnline) return;
-  if (sessaoAtual.role !== "recrutador" && sessaoAtual.role !== "admin") return;
+function linkEntregaHtml(url) {
+  const valor = String(url || "").trim();
   try {
-    const resp = await apiFetch("/api/vagas");
-    if (!resp.ok) return;
-    const vagas = await resp.json();
-    const linhas = [];
-    for (const v of Array.isArray(vagas) ? vagas : []) {
-      const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
-      if (!r.ok) continue;
-      const lista = await r.json();
-      if (!Array.isArray(lista)) continue;
-      lista.forEach((c) => linhas.push({ ...c, vaga: v }));
+    const parsed = new URL(valor);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return `<a href="${escaparHtml(parsed.href)}" target="_blank" rel="noopener noreferrer">${escaparHtml(valor)}</a>`;
     }
-    // Decididas (aprovada/recusada) saem da lista de trabalho do recrutador.
-    const abertas = linhas.filter((c) => c.status !== "APROVADA" && c.status !== "RECUSADA");
-    if (!abertas.length) {
-      alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura aguardando você: as recebidas já foram avaliadas.</p>';
-      return;
-    }
-    // A Visão geral usa o MESMO cartão da triagem: XP, aderência, competências, leitura da IA e ações.
-    const porVaga = new Map();
-    abertas.forEach((c) => {
-      const chave = Number(c.vaga.id);
-      if (!porVaga.has(chave)) porVaga.set(chave, { vaga: c.vaga, lista: [] });
-      porVaga.get(chave).lista.push(c);
-    });
-    alvo.innerHTML = [...porVaga.values()].map(({ vaga, lista }) => `
-      <div class="drawer-box" style="padding:12px;margin-bottom:10px">
-        <div class="card-top-row">
-          <div>
-            <strong>${escaparHtml(vaga.titulo)}</strong>
-            <p class="muted-sm" style="margin:2px 0 0">${escaparHtml(vaga.municipio || "")} · ${lista.length} candidatura${lista.length === 1 ? "" : "s"}</p>
-          </div>
-          <button class="btn-outline-sm" onclick="verCandidatosDaVaga(${vaga.id})">Ver na triagem →</button>
-        </div>
-        ${lista.map((c) => linhaCandidatoHTML(c, vaga, true)).join("")}
-      </div>`).join("");
   } catch (_) {}
+  return escaparHtml(valor || "Link não informado.");
 }
 
-/** Fila de entregas que esperam aprovação, vinda do servidor. */
+async function abrirDetalhesCandidato(vagaId, talentoId) {
+  abrirModal('<h3>Carregando detalhes anônimos…</h3><p class="muted-sm">Buscando competências, trilhas e entregas.</p>');
+  try {
+    const resposta = await apiFetch(`/api/candidaturas/detalhes?vagaId=${encodeURIComponent(vagaId)}&talentoId=${encodeURIComponent(talentoId)}`);
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(dados.erro || dados.message || "Não foi possível carregar os detalhes.");
+    const listar = (itens, render, vazio) => Array.isArray(itens) && itens.length
+      ? `<ul class="muted-sm" style="line-height:1.7">${itens.map(render).join("")}</ul>`
+      : `<p class="muted-sm">${vazio}</p>`;
+    const competenciasValidadas = listar(dados.competenciasValidadas,
+      (c) => `<li><strong>${escaparHtml(c.nome)}</strong> · ${escaparHtml(c.proficiencia)}% · validada</li>`,
+      "Nenhuma competência validada registrada.");
+    const competenciasPendentes = listar(dados.competenciasPendentes,
+      (c) => `<li>${escaparHtml(c.nome)} · pendente/faltante para esta vaga</li>`,
+      "Nenhuma competência exigida está faltando.");
+    const trilhasIniciadas = listar(dados.trilhasIniciadas,
+      (t) => `<li>${escaparHtml(t.titulo)} · iniciada</li>`,
+      "Nenhuma trilha iniciada registrada.");
+    const trilhasConcluidas = listar(dados.trilhasConcluidas,
+      (t) => `<li>${escaparHtml(t.titulo)} · concluída</li>`,
+      "Nenhuma trilha concluída registrada.");
+    const desafios = listar(dados.desafios,
+      (d) => `<li><strong>${escaparHtml(d.titulo)}</strong> · ${escaparHtml(d.status || "PENDENTE")}
+        <br>Entrega: ${linkEntregaHtml(d.url)}
+        ${d.notaIA != null ? `<br>Nota da pré-validação: ${escaparHtml(d.notaIA)}/100` : "<br>Nota da pré-validação: não registrada"}
+        <br>Feedback: ${escaparHtml(d.feedbackIA || "Ainda não registrado")}
+        ${d.resumo ? `<br>Resumo: ${escaparHtml(d.resumo)}` : ""}</li>`,
+      "Nenhum desafio entregue registrado.");
+    const ia = dados.ia || {};
+    abrirModal(`
+      <span class="pill-green-soft">${escaparHtml(dados.codigo || "Perfil anônimo")}</span>
+      <h2 style="margin:10px 0 4px">Detalhes da candidatura</h2>
+      <p class="muted-sm">${escaparHtml(dados.municipio || "Cidade não informada")} · ${escaparHtml(dados.xp ?? 0)} XP · Skill Match ${escaparHtml(fmtPct(dados.match ?? 0))}%</p>
+      <h3>Competências validadas</h3>${competenciasValidadas}
+      <h3>Competências pendentes para a vaga</h3>${competenciasPendentes}
+      <h3>Trilhas iniciadas</h3>${trilhasIniciadas}
+      <h3>Trilhas concluídas</h3>${trilhasConcluidas}
+      <h3>Desafios entregues</h3>${desafios}
+      <h3>Recomendação da IA para esta vaga</h3>
+      <p><strong>${escaparHtml(ia.recomendacao || "Sem recomendação registrada")}</strong></p>
+      <p class="muted-sm">${escaparHtml(ia.resumo || "")}</p>
+      ${listar(ia.fortes, (ponto) => `<li>${escaparHtml(ponto)}</li>`, "Sem pontos fortes registrados.")}
+      ${listar(ia.fracos, (ponto) => `<li>${escaparHtml(ponto)}</li>`, "Sem lacunas registradas.")}
+      <p class="muted-sm">Triagem às cegas: nome, foto, gênero, e-mail, telefone e CEP não são exibidos antes da entrevista.</p>
+    `);
+  } catch (error) {
+    abrirModal(`<h3>Não foi possível carregar os detalhes</h3><p class="muted-sm">${escaparHtml(error.message)}</p>`);
+  }
+}
+
 async function carregarFilaEntregas() {
   const alvo = document.getElementById("fila-entregas-admin");
-  if (!alvo || !sessaoAtual || sessaoAtual.role !== "admin" || !apiOnline) return;
+  if (!alvo || !sessaoAtual || !["admin", "recrutador"].includes(sessaoAtual.role) || !apiOnline) return;
   try {
     const resp = await apiFetch("/api/validacao/submissoes");
-    if (!resp.ok) return;
+    if (!resp.ok) {
+      const erro = await resp.json().catch(() => ({}));
+      alvo.innerHTML = `<p class="muted-sm">${escaparHtml(erro.erro || erro.message || "Não foi possível carregar as entregas.")}</p>`;
+      return;
+    }
     const fila = await resp.json();
     FILA_ENTREGAS = Array.isArray(fila) ? fila : [];
     if (!FILA_ENTREGAS.length) {
-      alvo.innerHTML = '<p class="muted-sm">Nenhuma entrega esperando aprovação.</p>';
+      alvo.innerHTML = `<p class="muted-sm">${sessaoAtual.role === "recrutador"
+        ? "Nenhuma entrega pendente de talentos candidatos às suas vagas."
+        : "Nenhuma entrega esperando aprovação."}</p>`;
       return;
     }
     alvo.innerHTML = FILA_ENTREGAS.map((e) => `
@@ -3706,16 +3964,19 @@ async function carregarFilaEntregas() {
           <strong>${escaparHtml(e.codigo || "—")} · ${escaparHtml(e.desafio || "Desafio")}</strong>
           <span class="badge-xp">+${e.xp || 0} XP</span>
         </div>
-        <p class="muted-sm" style="margin:6px 0">${escaparHtml((e.resumo || "").slice(0, 180) || "Sem resumo enviado.")}</p>
+        <p class="muted-sm" style="margin:6px 0">${escaparHtml(e.resumo || "Sem resumo enviado.")}</p>
+        <p class="muted-sm" style="margin:6px 0">Entrega: ${linkEntregaHtml(e.url)}</p>
         <div style="display:flex;gap:8px">
           <button class="btn-primary-sm" onclick="aprovarEntregaReal(${e.id})">Aprovar e liberar +${e.xp || 0} XP</button>
+          <button class="btn-outline-sm" onclick="reprovarEntregaReal(${e.id})">Reprovar entrega</button>
           <button class="btn-outline-sm" onclick="carregarFilaEntregas()">Atualizar</button>
         </div>
       </div>`).join("");
-  } catch (_) {}
+  } catch (error) {
+    alvo.innerHTML = `<p class="muted-sm">${escaparHtml(error.message || "Falha de conexão ao carregar entregas.")}</p>`;
+  }
 }
 
-/** Aprovação de verdade: o servidor credita o XP uma única vez e grava a competência. */
 async function aprovarEntregaReal(submissaoId) {
   try {
     const resp = await apiFetch(`/api/validacao/submissoes/${submissaoId}/aprovar`, { method: "POST" });
@@ -3733,15 +3994,28 @@ async function aprovarEntregaReal(submissaoId) {
   }
 }
 
+async function reprovarEntregaReal(submissaoId) {
+  if (!window.confirm("Reprovar esta entrega? O XP não será concedido e o talento poderá enviar outra.")) return;
+  try {
+    const resp = await apiFetch(`/api/validacao/submissoes/${submissaoId}/reprovar`, { method: "POST" });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      mostrarToast(dados.erro || dados.message || "Não foi possível reprovar esta entrega.");
+      return;
+    }
+    mostrarToast(dados.mensagem || "Entrega reprovada. Nenhum XP foi creditado.");
+    await carregarFilaEntregas();
+    await carregarRankingDaApi();
+    renderTudo();
+  } catch (error) {
+    mostrarToast(error.message || "Não foi possível reprovar a entrega.");
+  }
+}
+
 function renderEntregasRecrutador() {
   carregarFilaEntregas();
   carregarCandidaturasRecebidas();
   const el = document.getElementById("entregas-recrutador");
-  const visao = document.getElementById("candidaturas-recrutador-visao");
-  if (visao) {
-    visao.innerHTML = blocoCandidaturasHTML() || `<p class="muted-sm">Nenhuma candidatura em triagem ainda.</p>`;
-    carregarCandidaturasRecebidasNaVisao();
-  }
   if (!el) return;
   el.innerHTML = "";
 }
@@ -3751,7 +4025,6 @@ function trocarAbaRecrutador(tab) {
   const pane = document.getElementById("rtab-" + tab);
   if (pane) pane.classList.remove("hidden");
   renderEntregasRecrutador();
-  // A triagem monta a tabela AQUI: antes ela só aparecia ao trocar vaga/cidade.
   if (tab === "triagem") renderRanking();
 
   document.querySelectorAll(".tab-pill").forEach((b) => {
@@ -3760,8 +4033,12 @@ function trocarAbaRecrutador(tab) {
 }
 
 function mudarVagaRanking(id) {
-  vagaRankingId = Number(id);
+  const vagaId = Number(id);
+  if (sessaoAtual && sessaoAtual.role === "recrutador"
+      && !vagasPermitidasParaSessao().some((vaga) => Number(vaga.id) === vagaId)) return;
+  vagaRankingId = vagaId;
   renderRanking();
+  carregarRankingDaApi();
 }
 
 function toggleTheme() {
@@ -3791,7 +4068,6 @@ async function toggleNotif() {
     </div>`;
 }
 
-/** Notificações de verdade: vêm das entregas do talento (ou da fila do admin). */
 async function montarNotificacoes() {
   const itens = [];
   if (!sessaoAtual || !apiOnline) return itens;
@@ -3842,9 +4118,14 @@ function fecharModal() {
   document.getElementById("modal").classList.add("hidden");
 }
 
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") fecharDesafioModal();
+});
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 900) fecharDesafioModal();
+});
 document.addEventListener("DOMContentLoaded", inicializar);
 
-// ===== Diferenciais VerdeHubSkills =====
 function vagaQueMaisCombina() {
   const ativo = obterTalentoAtivo();
   return [...DATA.vagas].sort((a, b) => aderenciaVaga(ativo, b) - aderenciaVaga(ativo, a))[0];
@@ -3855,7 +4136,6 @@ async function explicarMatchIA() {
   const comps = (ativo.competencias || []).map((c) => `${c.nome} ${c.proficiencia}`);
   const concluidas = ativo.trilhasIds || [];
   const saida = document.getElementById("ia-match-resultado");
-  // Sem nenhum dado validado, a IA não tem critério nenhum para citar: não inventa.
   if (!comps.length && !concluidas.length) {
     if (saida) {
       saida.innerHTML = `<div class="drawer-box">

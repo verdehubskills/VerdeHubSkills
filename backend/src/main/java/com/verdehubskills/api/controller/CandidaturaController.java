@@ -44,6 +44,16 @@ public class CandidaturaController {
         return ResponseEntity.ok(candidaturaService.daVaga(vagaId));
     }
 
+    /** Detalhamento profissional da candidatura; identidade e contato continuam ocultos. */
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
+    @GetMapping("/detalhes")
+    public ResponseEntity<Map<String, Object>> detalhes(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                                        @RequestParam("vagaId") Integer vagaId,
+                                                        @RequestParam("talentoId") Integer talentoId) {
+        acessoVagaService.exigirAcesso(quem, vagaId);
+        return ResponseEntity.ok(candidaturaService.detalhes(vagaId, talentoId));
+    }
+
     /** O recrutador pede a entrevista: é isso que libera o nome na triagem. */
     @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
     @PostMapping("/entrevista")

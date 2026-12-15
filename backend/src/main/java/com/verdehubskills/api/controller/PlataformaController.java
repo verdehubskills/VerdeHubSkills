@@ -53,6 +53,13 @@ public class PlataformaController {
         return ResponseEntity.ok(plataformaService.listarVagas());
     }
 
+    @PreAuthorize("hasRole('RECRUTADOR')")
+    @PostMapping("/vagas")
+    public ResponseEntity<VagaDTO> criarVaga(@AuthenticationPrincipal UsuarioAutenticado quem,
+                                             @Valid @RequestBody CriarVagaRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(plataformaService.criarVaga(quem, request));
+    }
+
     /** Triagem às cegas: só o recrutador dono da vaga (ou o ADMIN). Nunca devolve nome. */
     @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
     @GetMapping("/ranking")
@@ -67,17 +74,23 @@ public class PlataformaController {
         return ResponseEntity.ok(plataformaService.listarDesafios());
     }
 
+    @GetMapping("/trilhas")
+    public ResponseEntity<List<TrilhaDTO>> listarTrilhas() {
+        return ResponseEntity.ok(plataformaService.listarTrilhas());
+    }
+
     /** Só TALENTO entrega desafio, e só em nome do próprio perfil. */
-    @PreAuthorize("hasAnyRole('TALENTO','ADMIN')")
+    @PreAuthorize("hasRole('TALENTO')")
     @PostMapping("/submissoes")
     public ResponseEntity<SubmissaoResponseDTO> criarSubmissao(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                                @Valid @RequestBody SubmissaoRequestDTO request) {
-        if (quem != null && quem.isTalento() && quem.talentoId() != null
-                && request.talentoId() != null && !quem.talentoId().equals(request.talentoId())) {
+        if (quem == null || quem.talentoId() == null) {
             throw new com.verdehubskills.api.exception.AcessoNegadoException(
-                    "Você só pode enviar entregas no seu próprio perfil.");
+                    "Só uma conta de talento pode enviar desafios.");
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(plataformaService.registrarSubmissao(request));
+        SubmissaoRequestDTO propriaEntrega = new SubmissaoRequestDTO(
+                quem.talentoId(), request.desafioId(), request.urlEntrega(), request.resumo());
+        return ResponseEntity.status(HttpStatus.CREATED).body(plataformaService.registrarSubmissao(propriaEntrega));
     }
 
     @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")

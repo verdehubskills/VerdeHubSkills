@@ -41,11 +41,23 @@ A plataforma é para qualquer empresa, em qualquer cidade. Canoas e Esteio (RS) 
 ## RN-13 — Sem parceria inventada
 Não existe parceria formal com Petrobras, Instituto Eldorado ou qualquer outra empresa. Não cite nenhuma parceria. Empresas de exemplo: Nexo Tecnologia & Sustentabilidade (vaga 10) e Raiz Circular (vaga 11).
 
+## RN-14 — Catálogo público e envio autenticado
+Vagas, trilhas e desafios podem ser consultados sem cadastro. Enviar uma entrega ou registrar progresso exige uma sessão de TALENTO; o servidor associa a entrega ao talento do token e nunca aceita identidade escolhida pelo cliente.
+
+## RN-15 — CNPJ de recrutador
+O ADMIN informa CNPJ numérico válido de 14 dígitos, com dígitos verificadores oficiais. A interface exibe a máscara brasileira; sequências repetidas e números inválidos são rejeitados no front-end e no servidor.
+
+## RN-16 — Detalhes da candidatura e triagem às cegas
+O recrutador dono da vaga (ou o ADMIN) pode consultar competências, trilhas, XP, entregas e recomendação de IA vinculadas a uma candidatura. Antes da solicitação de entrevista, o detalhe não inclui nome, foto, gênero, e-mail, telefone, CEP ou endereço. Candidaturas são deduplicadas pela chave talento + vaga; perfis sem candidatura não são repetidos na lista de candidaturas recebidas.
+
 ## RN-14 — Todos os talentos são fictícios
 Os talentos do seed e do dataset de demonstração são personas fictícias de demonstração. Ninguém é usuário real. O dataset de demonstração tem 20 talentos fictícios por estado, gerados para demonstração, e devem ser rotulados como demonstração em todas as telas e no README. Nunca afirme que são usuários reais. Os 3 do seed continuam no topo do ranking: #087 95,5%, #042 86,7%, #115 86,5%. Os outros 17 por estado têm match abaixo do top 3. Não invente vaga ou empresa nova para esses talentos: use as vagas 10 e 11.
 
 ## RN-15 — O que é "pronto"
 "Pronto" significa: fluxo completo e funcional (trilha → desafio → validação → match → triagem às cegas → entrevista), com front chamando a API e back falando com o banco. "Pronto" não significa todas as funções imagináveis, nem 100% dos testes.
+
+## RN-16 — Produção sem dados fictícios
+O perfil `prod` não carrega talentos, contas, vagas, candidaturas, entrevistas ou submissões de demonstração. Ele inicializa somente o catálogo de trilhas e desafios. O perfil `demo` preserva o seed completo para testes e apresentações. Ao apontar produção para um banco antigo, os dados já existentes não são apagados automaticamente.
 
 
 ## Vagas, trilhas e destaque no match

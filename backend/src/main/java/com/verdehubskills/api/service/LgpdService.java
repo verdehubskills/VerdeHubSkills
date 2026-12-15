@@ -52,7 +52,7 @@ public class LgpdService {
         this.consentimentoService = consentimentoService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MeusDadosDTO meusDados(UsuarioAutenticado quem) {
         Usuario usuario = usuarioRepository.findById(quem.usuarioId())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));

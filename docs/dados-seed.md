@@ -2,6 +2,8 @@
 
 Todos os talentos são fictícios, personas de demonstração. Ninguém é usuário real.
 
+Este arquivo é exclusivamente para demonstração. A configuração de produção não carrega seus talentos, vagas, candidaturas, entrevistas ou submissões; somente o catálogo de trilhas e desafios é inicializado.
+
 ## Talentos (3, do seed)
 
 - #087 Mariana Machado — 290 XP — Organização 95, Comunicação 96 — média 95,5%

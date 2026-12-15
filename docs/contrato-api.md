@@ -1,17 +1,17 @@
 # Contrato de API — VerdeHubSkills
 
-Não crie endpoint novo, não mude nome de campo e não mude o formato de resposta sem decisão da equipe.
+As rotas e formatos abaixo são o contrato atual; mudanças devem ser documentadas e manter a autorização por papel.
 
 ## Base e formato
 
 - Back-end Java com Spring Boot, porta 8080
 - REST, JSON, UTF-8
 - Respostas de sucesso: `200 OK`
-- Erros: `404` quando o recurso não existe, `500` em erro interno. Mensagem de erro em JSON, sem expor stack trace.
+- Erros: `400` entrada inválida, `401` sem autenticação, `403` sem permissão, `404` recurso inexistente, `409` conflito e `500` erro interno. Respostas em JSON, sem stack trace.
 - Pacote Java da versão 2: `com.verdehubskills.api`
 - Banco: PostgreSQL, `localhost:5432/verdehubskills`
 
-## Endpoints — 5, exatamente estes
+## Endpoints principais
 
 ### 1. `GET /actuator/health` — saúde da API
 Resposta 200:
@@ -19,6 +19,17 @@ Resposta 200:
 {"status": "UP"}
 ```
 Primeiro teste de integração. Se não responder UP, o back não está no ar.
+
+### 1.1. `POST /api/auth/cadastro` — criar conta de talento
+Cadastro público cria sempre o papel `TALENTO`. O campo `cpf` é obrigatório, aceita
+11 dígitos ou a máscara `000.000.000-00`, valida os dígitos verificadores e deve ser
+único. Responde `201` com token de acesso; CPF inválido retorna `400` e CPF/e-mail
+duplicado retorna `409`.
+
+### 1.2. `POST /api/auth/login` — entrar
+Aceita `identificador` com e-mail ou CPF. Para compatibilidade, os campos `email` e
+`cpf` também são aceitos como identificador. Senha ou identificador inválido retorna
+`401`.
 
 ### 2. `GET /api/talentos/{id}` — perfil e competências validadas
 Parâmetro: `id` é o id numérico do talento no banco (ex.: `1`, `2`, `3`), não o código `#087`.
@@ -41,6 +52,7 @@ Resposta 200, exemplo do talento #087:
 Só devolve competências com `validada = true`. 404 se o id não existir.
 
 ### 3. `GET /api/desafios` — lista de micro-desafios
+Público, somente catálogo. O status é genérico e não representa entregas de outros talentos.
 Resposta 200:
 ```json
 [
@@ -51,7 +63,18 @@ Resposta 200:
 ```
 Campos obrigatórios: `id`, `trilhaId`, `titulo`, `xpRecompensa`. Não invente desafio novo.
 
-### 4. `GET /api/vagas` — vagas abertas com requisitos
+### 4. `GET /api/trilhas` — catálogo de trilhas
+
+Público, somente catálogo, sem perfis, candidaturas ou dados de submissões. Resposta 200:
+```json
+[
+  {"id": 1, "titulo": "Tecnologia para um Futuro Sustentável", "area": "Tech & Dados"}
+]
+```
+O endpoint expõe somente o catálogo, sem perfis, candidaturas ou dados de submissões.
+
+### 5. `GET /api/vagas` — vagas abertas com requisitos
+Público, somente vagas ativas.
 Resposta 200:
 ```json
 [
@@ -61,7 +84,12 @@ Resposta 200:
 ```
 Só devolve vagas com `status = "ativa"`.
 
-### 5. `GET /api/ranking?vaga={id}` — ranking por Skill Match, sem dados pessoais
+### 5.1 `POST /api/submissoes` — enviar entrega de desafio
+Requer token de papel `TALENTO`. O `talentoId` é sempre obtido do token; o servidor ignora qualquer id de talento enviado pelo cliente. Sem autenticação responde `401`; outros papéis recebem `403`.
+
+Resposta `201` inclui `analiseIA` (nota e feedback da pré-validação), além do estado pendente. A análise não aprova a entrega nem concede XP.
+
+### 6. `GET /api/ranking?vaga={id}` — ranking por Skill Match, sem dados pessoais
 Parâmetro obrigatório: `vaga` é o id da vaga (ex.: `?vaga=10`).
 
 Resposta 200, exemplo da vaga 10:
@@ -75,6 +103,20 @@ Resposta 200, exemplo da vaga 10:
 Este endpoint **nunca** devolve `nome`, `foto`, `genero` ou `cep`. Só `codigo`, `municipio`, `xp` e `match`.
 Cálculo do `match`: média das proficiências validadas (RN-05). Ordenado do maior para o menor.
 
+### 7. `GET /api/candidaturas` — candidaturas do próprio talento
+Requer token `TALENTO` e devolve somente as candidaturas da conta autenticada. Cada item inclui `vaga`, `empresa`, `municipio`, `modalidade`, `status` e `entrevista` (data/hora quando confirmada).
+
+### 7.1. `POST /api/candidaturas` — candidatar-se a uma vaga
+Requer token `TALENTO`; o servidor usa o talento do token e aceita `vagaId` no corpo.
+Uma nova candidatura responde `201`; repetir a candidatura do mesmo talento para a
+mesma vaga responde `409`.
+
+### 8. `GET /api/candidaturas/detalhes?vagaId={id}&talentoId={id}`
+Requer papel `RECRUTADOR` ou `ADMIN`; o recrutador só consulta candidatura de vaga própria. Resposta inclui competências validadas e faltantes para a vaga, trilhas iniciadas/concluídas, XP, entregas e pré-validação de IA. Antes da entrevista não inclui nome, foto, gênero, e-mail, telefone, CEP ou endereço. Uma candidatura inexistente retorna `404`.
+
+### 9. `POST /api/admin/recrutadores` — criar recrutador
+Somente `ADMIN`. `cnpj` é obrigatório e aceita 14 dígitos numéricos, com ou sem máscara `00.000.000/0000-00`. Sequências repetidas e dígitos verificadores inválidos retornam `400`.
+
 ## Banco de dados — 9 tabelas
 
 `talentos`, `competencias`, `talento_competencias`, `trilhas`, `desafios`, `vagas`, `vagas_competencias`, `submissoes`, `solicitacoes_entrevista`.
@@ -86,7 +128,7 @@ Cálculo do `match`: média das proficiências validadas (RN-05). Ordenado do ma
 - `desafios`: id, trilha_id, titulo, nivel, xp_recompensa, descricao
 - `vagas`: id, titulo, empresa, municipio, modalidade, status
 - `vagas_competencias`: vaga_id, competencia_id, peso_exigido (usado só no próximo passo, não no cálculo atual)
-- `submissoes`: id, talento_id, desafio_id, url_entrega, status (Pendente / Aprovado)
+- `submissoes`: id, talento_id, desafio_id, url_entrega, status, resumo, `nota_ia`, `feedback_ia`, data_submissao e xp_creditado
 - `solicitacoes_entrevista`: id, vaga_id, talento_id, status, desbloqueado_em
 
 ## Arquitetura
@@ -95,8 +137,8 @@ Front (React.js) chama a API REST por HTTP/JSON. O front **nunca** fala direto c
 
 Fluxo completo, em 6 passos: 1. Trilha → 2. Desafio → 3. Validação → 4. Skill Match → 5. Triagem às cegas → 6. Entrevista (Kanban: Aguardando, Confirmada, Concluída / Contratada).
 
-## Estado atual
+## Implementação
 
-- O back-end da versão 2 já tem os 5 endpoints implementados, com 33 arquivos Java, pacote `com.verdehubskills.api`.
-- A compilação **não foi verificada**. Não afirme que compila ou que o demo funciona antes do teste da sexta, 11/12, passar (health UP + 5 endpoints respondendo).
-- O front-end da versão 2 é só o protótipo HTML, não um app React. React é o alvo, HTML adaptado é aceito para o MVP.
+- Back-end: Java 17 / Spring Boot 3.3.5, pacote `com.verdehubskills.api`.
+- Front-end: HTML, CSS e JavaScript; o Maven copia os arquivos de `frontend/` para os recursos estáticos do build.
+- O mock Python mantém os mesmos controles de catálogo público, submissão restrita a talentos e acesso do recrutador por vaga.

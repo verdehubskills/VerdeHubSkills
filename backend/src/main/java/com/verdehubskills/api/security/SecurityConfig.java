@@ -31,13 +31,20 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtFilter;
     private final String origensPermitidas;
+    private final boolean demoMode;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtFilter,
-            @Value("${verdehub.cors.origens:*}") String origensPermitidas
+            @Value("${verdehub.cors.origens:}") String origensPermitidas,
+            @Value("${verdehub.demo-mode:true}") boolean demoMode
     ) {
         this.jwtFilter = jwtFilter;
-        this.origensPermitidas = origensPermitidas;
+        this.origensPermitidas = origensPermitidas == null ? "" : origensPermitidas;
+        this.demoMode = demoMode;
+        if (origensConfiguradas().contains("*")) {
+            throw new IllegalStateException(
+                    "CORS_ORIGENS deve listar origens explícitas; o curinga não é permitido.");
+        }
     }
 
     @Bean
@@ -53,17 +60,24 @@ public class SecurityConfig {
             .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 // público: front estático, saúde, login, cadastro de talento e documentos legais
-                .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/data/**", "/favicon.ico").permitAll()
+                .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/favicon.ico", "/favicon.svg").permitAll()
+                .requestMatchers("/data/**").access((authentication, context) ->
+                        new org.springframework.security.authorization.AuthorizationDecision(demoMode))
                 .requestMatchers("/privacidade.html", "/termos.html", "/documentos/**", "/404.html",
                         "/manifest.webmanifest").permitAll()
                 .requestMatchers("/uploads/**", "/error/**").permitAll()
                 .requestMatchers("/api/fotos/**").permitAll()
                 .requestMatchers("/actuator/health", "/api/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/estatisticas").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/vagas", "/api/trilhas", "/api/desafios").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
                 // administração: só ADMIN
-                .requestMatchers("/api/admin/**", "/api/validacao/**", "/api/moderacao/**").hasRole("ADMIN")
+                .requestMatchers("/api/admin/**", "/api/moderacao/**").hasRole("ADMIN")
+                .requestMatchers("/api/validacao/**").hasAnyRole("TALENTO", "RECRUTADOR", "ADMIN")
                 // triagem e recrutamento: só RECRUTADOR (regra de dono da vaga no serviço)
-                .requestMatchers("/api/ranking", "/api/recrutamento/**", "/api/vagas/*/candidatos").hasRole("RECRUTADOR")
+                .requestMatchers("/api/ranking", "/api/recrutamento/**", "/api/vagas/*/candidatos")
+                    .hasAnyRole("RECRUTADOR", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/vagas").hasRole("RECRUTADOR")
                 .requestMatchers("/api/candidaturas/vaga").hasAnyRole("RECRUTADOR", "ADMIN")
                 // resto da API: qualquer usuário autenticado
                 .anyRequest().authenticated()
@@ -90,18 +104,17 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration cfg = new CorsConfiguration();
-        List<String> origens = Arrays.stream(origensPermitidas.split(","))
-                .map(String::trim).filter(s -> !s.isEmpty()).toList();
-        if (origens.contains("*")) {
-            cfg.setAllowedOriginPatterns(List.of("*"));
-        } else {
-            cfg.setAllowedOrigins(origens);
-        }
+        cfg.setAllowedOrigins(origensConfiguradas());
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cfg.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cfg.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cfg);
         return source;
+    }
+
+    private List<String> origensConfiguradas() {
+        return Arrays.stream(origensPermitidas.split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 }

@@ -1,14 +1,4 @@
-DROP TABLE IF EXISTS solicitacoes_entrevista CASCADE;
-DROP TABLE IF EXISTS submissoes_desafios CASCADE;
-DROP TABLE IF EXISTS vagas_competencias CASCADE;
-DROP TABLE IF EXISTS vagas CASCADE;
-DROP TABLE IF EXISTS talento_competencias CASCADE;
-DROP TABLE IF EXISTS desafios CASCADE;
-DROP TABLE IF EXISTS trilhas CASCADE;
-DROP TABLE IF EXISTS talentos CASCADE;
-DROP TABLE IF EXISTS recrutadores CASCADE;
-
-CREATE TABLE talentos (
+CREATE TABLE IF NOT EXISTS talentos (
     id SERIAL PRIMARY KEY,
     codigo_anonimo VARCHAR(50) UNIQUE NOT NULL,
     nome_completo VARCHAR(150) NOT NULL,
@@ -18,14 +8,14 @@ CREATE TABLE talentos (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE trilhas (
+CREATE TABLE IF NOT EXISTS trilhas (
     id SERIAL PRIMARY KEY,
     titulo VARCHAR(100) NOT NULL,
     categoria VARCHAR(50) NOT NULL,
     descricao TEXT
 );
 
-CREATE TABLE desafios (
+CREATE TABLE IF NOT EXISTS desafios (
     id SERIAL PRIMARY KEY,
     trilha_id INTEGER REFERENCES trilhas(id) ON DELETE CASCADE,
     titulo VARCHAR(150) NOT NULL,
@@ -47,15 +37,11 @@ ALTER TABLE talentos ADD COLUMN IF NOT EXISTS data_nascimento VARCHAR(10);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS genero VARCHAR(20);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS disponibilidade VARCHAR(60);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS area_profissional VARCHAR(80);
-ALTER TABLE talentos ADD COLUMN IF NOT EXISTS foto_url VARCHAR(1000000);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS foto_url TEXT;
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS status_moderacao VARCHAR(20) DEFAULT 'PENDENTE';
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS motivo_moderacao VARCHAR(255);
 
 -- Contato da empresa recrutadora (dado pessoal do responsável)
-ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS email_contato VARCHAR(150);
-ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS telefone VARCHAR(40);
-ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS cnpj VARCHAR(20);
-ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS site VARCHAR(150);
 
 -- Currículo do talento (dado pessoal, editável pelo titular)
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS titulo_profissional VARCHAR(150);
@@ -63,7 +49,7 @@ ALTER TABLE talentos ADD COLUMN IF NOT EXISTS resumo VARCHAR(2000);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS experiencias VARCHAR(2000);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS formacao VARCHAR(2000);
 
-CREATE TABLE talento_competencias (
+CREATE TABLE IF NOT EXISTS talento_competencias (
     id SERIAL PRIMARY KEY,
     talento_id INTEGER REFERENCES talentos(id) ON DELETE CASCADE,
     nome_competencia VARCHAR(100) NOT NULL,
@@ -72,14 +58,19 @@ CREATE TABLE talento_competencias (
     UNIQUE(talento_id, nome_competencia)
 );
 
-CREATE TABLE recrutadores (
+CREATE TABLE IF NOT EXISTS recrutadores (
     id SERIAL PRIMARY KEY,
     nome_empresa VARCHAR(150) NOT NULL,
     responsavel VARCHAR(100) NOT NULL,
     email VARCHAR(150) UNIQUE NOT NULL
 );
 
-CREATE TABLE vagas (
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS email_contato VARCHAR(150);
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS telefone VARCHAR(40);
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS cnpj VARCHAR(20);
+ALTER TABLE recrutadores ADD COLUMN IF NOT EXISTS site VARCHAR(150);
+
+CREATE TABLE IF NOT EXISTS vagas (
     id SERIAL PRIMARY KEY,
     recrutador_id INTEGER REFERENCES recrutadores(id) ON DELETE CASCADE,
     titulo_cargo VARCHAR(150) NOT NULL,
@@ -89,14 +80,14 @@ CREATE TABLE vagas (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE vagas_competencias (
+CREATE TABLE IF NOT EXISTS vagas_competencias (
     id SERIAL PRIMARY KEY,
     vaga_id INTEGER REFERENCES vagas(id) ON DELETE CASCADE,
     nome_competencia VARCHAR(100) NOT NULL,
     peso_exigido INTEGER CHECK (peso_exigido BETWEEN 1 AND 100)
 );
 
-CREATE TABLE submissoes_desafios (
+CREATE TABLE IF NOT EXISTS submissoes_desafios (
     id SERIAL PRIMARY KEY,
     talento_id INTEGER REFERENCES talentos(id) ON DELETE CASCADE,
     desafio_id INTEGER REFERENCES desafios(id) ON DELETE CASCADE,
@@ -105,8 +96,9 @@ CREATE TABLE submissoes_desafios (
     data_submissao TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     xp_creditado BOOLEAN NOT NULL DEFAULT FALSE
 );
+ALTER TABLE submissoes_desafios ADD COLUMN IF NOT EXISTS resumo TEXT;
 
-CREATE TABLE solicitacoes_entrevista (
+CREATE TABLE IF NOT EXISTS solicitacoes_entrevista (
     id SERIAL PRIMARY KEY,
     vaga_id INTEGER REFERENCES vagas(id) ON DELETE CASCADE,
     talento_codigo VARCHAR(50) NOT NULL,
@@ -121,6 +113,7 @@ CREATE TABLE solicitacoes_entrevista (
 CREATE TABLE IF NOT EXISTS usuarios (
     id SERIAL PRIMARY KEY,
     email VARCHAR(150) UNIQUE NOT NULL,
+    cpf VARCHAR(11) UNIQUE,
     senha_hash VARCHAR(100) NOT NULL,
     papel VARCHAR(20) NOT NULL,
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
@@ -131,6 +124,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS cpf VARCHAR(11);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_cpf_unique ON usuarios (cpf) WHERE cpf IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_usuarios_recrutador ON usuarios (recrutador_id);
 
@@ -176,7 +171,7 @@ CREATE TABLE IF NOT EXISTS auditoria_tratamento (
 
 CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria_tratamento (usuario_id);
 
-COMMIT;
+
 
 -- LGPD: o titular pediu exclusão; a conta fica inativa até o admin concluir.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS exclusao_solicitada BOOLEAN DEFAULT FALSE;

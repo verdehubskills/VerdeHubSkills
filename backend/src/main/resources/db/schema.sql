@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS submissoes_desafios (
     data_submissao TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     xp_creditado BOOLEAN NOT NULL DEFAULT FALSE
 );
+ALTER TABLE submissoes_desafios ADD COLUMN IF NOT EXISTS resumo TEXT;
+ALTER TABLE submissoes_desafios ADD COLUMN IF NOT EXISTS nota_ia INTEGER;
+ALTER TABLE submissoes_desafios ADD COLUMN IF NOT EXISTS feedback_ia TEXT;
 
 CREATE TABLE IF NOT EXISTS solicitacoes_entrevista (
     id SERIAL PRIMARY KEY,
@@ -87,6 +90,7 @@ CREATE TABLE IF NOT EXISTS solicitacoes_entrevista (
 CREATE TABLE IF NOT EXISTS usuarios (
     id SERIAL PRIMARY KEY,
     email VARCHAR(150) UNIQUE NOT NULL,
+    cpf VARCHAR(11) UNIQUE,
     senha_hash VARCHAR(100) NOT NULL,
     papel VARCHAR(20) NOT NULL,
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
@@ -97,6 +101,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS cpf VARCHAR(11);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_cpf_unique ON usuarios (cpf) WHERE cpf IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_usuarios_recrutador ON usuarios (recrutador_id);
 
@@ -130,7 +136,7 @@ ALTER TABLE talentos ADD COLUMN IF NOT EXISTS data_nascimento VARCHAR(10);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS genero VARCHAR(20);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS disponibilidade VARCHAR(60);
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS area_profissional VARCHAR(80);
-ALTER TABLE talentos ADD COLUMN IF NOT EXISTS foto_url VARCHAR(1000000);
+ALTER TABLE talentos ADD COLUMN IF NOT EXISTS foto_url TEXT;
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS status_moderacao VARCHAR(20) DEFAULT 'PENDENTE';
 ALTER TABLE talentos ADD COLUMN IF NOT EXISTS motivo_moderacao VARCHAR(255);
 
@@ -180,5 +186,7 @@ CREATE TABLE IF NOT EXISTS candidaturas (
     vaga_id INTEGER NOT NULL REFERENCES vagas(id) ON DELETE CASCADE,
     status VARCHAR(20) NOT NULL DEFAULT 'EM_ANALISE',
     data_candidatura TIMESTAMPTZ DEFAULT NOW(),
+    entrevista_solicitada BOOLEAN NOT NULL DEFAULT FALSE,
+    entrevista_em TIMESTAMPTZ,
     CONSTRAINT candidatura_unica UNIQUE (talento_id, vaga_id)
 );

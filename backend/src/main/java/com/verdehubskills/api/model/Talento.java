@@ -29,6 +29,61 @@ public class Talento {
     @Column(name = "created_at")
     private OffsetDateTime createdAt;
 
+    @Column(length = 150)
+    private String tituloProfissional;
+
+    @Column(length = 2000)
+    private String resumo;
+
+    @Column(length = 2000)
+    private String experiencias;
+
+    @Column(length = 2000)
+    private String formacao;
+
+    @Column(length = 9)
+    private String cep;
+
+    @Column(length = 120)
+    private String logradouro;
+
+    @Column(length = 20)
+    private String numero;
+
+    @Column(length = 120)
+    private String complemento;
+
+    @Column(length = 80)
+    private String bairro;
+
+    @Column(length = 2)
+    private String estado;
+
+    @Column(length = 40)
+    private String telefone;
+
+    @Column(name = "data_nascimento", length = 10)
+    private String dataNascimento;
+
+    @Column(length = 20)
+    private String genero;
+
+    @Column(length = 60)
+    private String disponibilidade;
+
+    @Column(name = "area_profissional", length = 80)
+    private String areaProfissional;
+
+    /** Foto em Base64 ou URL longa: no banco é TEXT. */
+    @Column(name = "foto_url", columnDefinition = "TEXT")
+    private String fotoUrl;
+
+    @Column(name = "status_moderacao", length = 20)
+    private String statusModeracao;
+
+    @Column(name = "motivo_moderacao", length = 255)
+    private String motivoModeracao;
+
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
     public String getCodigoAnonimo() { return codigoAnonimo; }
@@ -77,6 +132,13 @@ public class Talento {
     public void setMunicipio(String municipio) { this.municipio = municipio; }
     public Integer getNivelXp() { return nivelXp; }
     public void setNivelXp(Integer nivelXp) { this.nivelXp = nivelXp; }
+    @PrePersist
+    void aoCriar() {
+        if (createdAt == null) createdAt = OffsetDateTime.now();
+        if (statusModeracao == null) statusModeracao = "PENDENTE";
+        if (nivelXp == null) nivelXp = 0;
+    }
+
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
 }

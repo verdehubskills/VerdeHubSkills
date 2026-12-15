@@ -18,13 +18,16 @@ Fluxo para testar: Início → Arena de Desafios (enviar uma entrega) → Vagas 
 
 ## Testar com o back Java real
 
-1. Instale JDK 17+ e Maven, e o PostgreSQL.
-2. Crie o banco `verdehubskills` e rode, nesta ordem: `database/schema.sql` e `database/seed.sql` (seed completo: 100 talentos fictícios, 20 vagas, 14 trilhas, 14 desafios).
-3. Defina a senha do banco na variável `DB_PASSWORD` (e, se quiser a pré-validação com Gemini, também `GEMINI_API_KEY`). Em `backend/`, rode `mvn spring-boot:run`.
-4. Teste: `GET http://localhost:8080/actuator/health` deve responder `{"status": "UP"}`.
-5. Abra `frontend/index.html` — o front detecta a API online e usa ela, em vez dos dados de demonstração.
+1. Instale JDK 17+, Maven e PostgreSQL; crie um banco vazio chamado `verdehubskills`.
+2. Defina `DB_PASSWORD` e `JWT_SECRET` (mínimo 32 caracteres). O perfil local `demo` cria o schema e carrega o seed de demonstração na primeira subida; não rode `database/seed.sql` manualmente.
+3. Em `backend/`, rode `mvn spring-boot:run`. Para pré-validação Gemini, configure também `GEMINI_API_KEY`.
+4. Abra `http://localhost:8080`; `GET /actuator/health` deve responder `{"status":"UP"}`.
 
 Ver o passo a passo completo em `TESTAR.md`.
+
+## Publicação em produção
+
+O Render ativa o perfil `prod` e cria um banco separado. Esse perfil inicializa somente trilhas e desafios e cria apenas o primeiro administrador: não cria talentos, recrutadores, vagas, candidaturas, entrevistas ou entregas fictícias. Configure `ADMIN_EMAIL` no serviço; `ADMIN_PASSWORD` e `JWT_SECRET` são gerados pelo Render. A senha do admin não deve ser compartilhada nem adicionada ao repositório. Após entrar, altere a senha pela opção **Alterar senha**. O primeiro admin cria os recrutadores, que recebem senha temporária e são obrigados a trocá-la no primeiro acesso. Veja [DEPLOY.md](./DEPLOY.md).
 
 ## Autenticação e papéis
 
@@ -48,15 +51,16 @@ Back Java exige a variável `JWT_SECRET` (32+ caracteres) para subir.
 - `server/mock_api.py` — API de demonstração em Python, mesmos endpoints do contrato
 - `docs/` — regras de negócio, contrato de API, dados, tarefas, prompts, design system e diagrama do produto
 
-## Contrato de API (5 endpoints)
+## Endpoints principais da API
 
 - `GET /actuator/health` → `{"status": "UP"}`
 - `GET /api/talentos/{id}`
 - `GET /api/desafios`
+- `GET /api/trilhas`
 - `GET /api/vagas`
 - `GET /api/ranking?vaga={id}` — nunca devolve nome, foto, gênero ou CEP
 
-Extras, já implementados: `POST /api/submissoes`, `POST /api/recrutamento/solicitar-entrevista`, `GET /api/vagas/{id}/candidatos`.
+Autenticação e fluxo adicionais: `POST /api/auth/login`, `POST /api/auth/cadastro`, `POST /api/auth/trocar-senha`, `POST /api/vagas`, `POST /api/submissoes`, `GET /api/validacao/submissoes` e ações de aprovar/reprovar.
 
 Skill Match = média das proficiências validadas. Validação é manual, por mentor.
 

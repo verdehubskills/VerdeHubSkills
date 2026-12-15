@@ -13,7 +13,10 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Query("select u from Usuario u where lower(u.email) = lower(:email)")
     Optional<Usuario> buscarPorEmail(@Param("email") String email);
 
+    Optional<Usuario> findByCpf(String cpf);
+
     boolean existsByEmailIgnoreCase(String email);
+    boolean existsByCpf(String cpf);
 
     List<Usuario> findByPapelOrderByEmailAsc(String papel);
 

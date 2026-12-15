@@ -23,6 +23,9 @@ public class Usuario {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
+    @Column(unique = true, length = 11)
+    private String cpf;
+
     @Column(name = "senha_hash", nullable = false, length = 100)
     private String senhaHash;
 
@@ -51,6 +54,8 @@ public class Usuario {
     public void setId(Integer id) { this.id = id; }
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+    public String getCpf() { return cpf; }
+    public void setCpf(String cpf) { this.cpf = cpf; }
     public String getSenhaHash() { return senhaHash; }
     public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
     /** Titular pediu a exclusão (LGPD): a conta fica inativa e listada até o admin concluir. */

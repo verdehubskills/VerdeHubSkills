@@ -1,5 +1,7 @@
 # Contrato de API & Especificacao — VerdeHubSkills MVP
 
+> Este arquivo é uma especificação legada. Para os endpoints, autenticação e payloads atuais, consulte [docs/contrato-api.md](./docs/contrato-api.md).
+
 Este documento centraliza os endpoints REST, payloads JSON e regras de comunicacao entre o Front-end e o Back-end (`verdehubskills-api`) para o Challenge Final.
 
 ---

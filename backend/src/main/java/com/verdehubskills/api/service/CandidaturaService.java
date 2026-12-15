@@ -7,10 +7,18 @@ import com.verdehubskills.api.model.Talento;
 import com.verdehubskills.api.model.Vaga;
 import com.verdehubskills.api.dto.AvaliacaoIaDTO;
 import com.verdehubskills.api.model.TalentoCompetencia;
+import com.verdehubskills.api.model.TalentoTrilha;
+import com.verdehubskills.api.model.SubmissaoDesafio;
+import com.verdehubskills.api.model.VagaCompetencia;
 import com.verdehubskills.api.repository.CandidaturaRepository;
+import com.verdehubskills.api.repository.DesafioRepository;
+import com.verdehubskills.api.repository.SubmissaoDesafioRepository;
 import com.verdehubskills.api.repository.TalentoCompetenciaRepository;
 import com.verdehubskills.api.repository.TalentoRepository;
+import com.verdehubskills.api.repository.TalentoTrilhaRepository;
+import com.verdehubskills.api.repository.TrilhaRepository;
 import com.verdehubskills.api.repository.VagaRepository;
+import com.verdehubskills.api.repository.VagaCompetenciaRepository;
 import com.verdehubskills.api.security.JwtAuthenticationFilter.UsuarioAutenticado;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,15 +39,30 @@ public class CandidaturaService {
     private final VagaRepository vagaRepository;
     private final TalentoRepository talentoRepository;
     private final TalentoCompetenciaRepository talentoCompetenciaRepository;
+    private final TalentoTrilhaRepository talentoTrilhaRepository;
+    private final TrilhaRepository trilhaRepository;
+    private final SubmissaoDesafioRepository submissaoDesafioRepository;
+    private final DesafioRepository desafioRepository;
+    private final VagaCompetenciaRepository vagaCompetenciaRepository;
 
     public CandidaturaService(CandidaturaRepository candidaturaRepository,
                               VagaRepository vagaRepository,
                               TalentoRepository talentoRepository,
-                              TalentoCompetenciaRepository talentoCompetenciaRepository) {
+                              TalentoCompetenciaRepository talentoCompetenciaRepository,
+                              TalentoTrilhaRepository talentoTrilhaRepository,
+                              TrilhaRepository trilhaRepository,
+                              SubmissaoDesafioRepository submissaoDesafioRepository,
+                              DesafioRepository desafioRepository,
+                              VagaCompetenciaRepository vagaCompetenciaRepository) {
         this.candidaturaRepository = candidaturaRepository;
         this.vagaRepository = vagaRepository;
         this.talentoRepository = talentoRepository;
         this.talentoCompetenciaRepository = talentoCompetenciaRepository;
+        this.talentoTrilhaRepository = talentoTrilhaRepository;
+        this.trilhaRepository = trilhaRepository;
+        this.submissaoDesafioRepository = submissaoDesafioRepository;
+        this.desafioRepository = desafioRepository;
+        this.vagaCompetenciaRepository = vagaCompetenciaRepository;
     }
 
     /** O talento se candidata: uma vez por vaga, e nunca com perfil bloqueado. */
@@ -58,7 +81,7 @@ public class CandidaturaService {
                     + "corrija os dados e aguarde a liberacao.");
         }
         if (candidaturaRepository.existsByTalentoIdAndVagaId(quem.talentoId(), vagaId)) {
-            throw new IllegalArgumentException("Você já se candidatou a esta vaga.");
+            throw new IllegalStateException("Você já se candidatou a esta vaga.");
         }
         Candidatura c = new Candidatura();
         c.setTalentoId(quem.talentoId());
@@ -147,6 +170,10 @@ public class CandidaturaService {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("candidaturaId", c.getId());
             m.put("talentoId", c.getTalentoId());
+            m.put("vagaId", vaga.getId());
+            m.put("vaga", vaga.getTituloCargo());
+            m.put("empresa", vaga.getRecrutador() != null ? vaga.getRecrutador().getNomeEmpresa() : "");
+            m.put("municipioVaga", vaga.getMunicipio());
             m.put("codigo", t != null ? t.getCodigoAnonimo() : "");
             m.put("municipio", t != null ? t.getMunicipio() : "");
             m.put("xp", t != null && t.getNivelXp() != null ? t.getNivelXp() : 0);
@@ -158,12 +185,91 @@ public class CandidaturaService {
             m.put("competencias", comps.stream()
                     .map(x -> Map.of("nome", x.getNomeCompetencia(), "proficiencia", x.getProficiencia()))
                     .toList());
-            m.put("trilhasConcluidas", comps.size());
+            m.put("trilhasConcluidas", talentoTrilhaRepository.findByTalentoId(c.getTalentoId()).size());
+            m.put("entrevista", c.getEntrevistaEm() != null ? c.getEntrevistaEm().toString() : null);
             m.put("ia", avaliacaoIa(comps, match, vagaId));
             m.put("status", statusExposto(c));
             m.put("data", c.getDataCandidatura() != null ? c.getDataCandidatura().toString() : "");
             return m;
         }).toList();
+    }
+
+    /** Detalhes profissionais associados à candidatura, sem dados pessoais do talento. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> detalhes(Integer vagaId, Integer talentoId) {
+        Candidatura candidatura = candidaturaRepository.findByTalentoIdAndVagaId(talentoId, vagaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidatura nao encontrada para esta vaga."));
+        Vaga vaga = vagaRepository.findById(vagaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Vaga nao encontrada."));
+        Talento talento = talentoRepository.findById(talentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Talento nao encontrado."));
+
+        List<TalentoCompetencia> competencias = talentoCompetenciaRepository.findByTalentoId(talentoId);
+        Map<String, TalentoCompetencia> porNome = new java.util.HashMap<>();
+        competencias.forEach(c -> porNome.put(c.getNomeCompetencia().toLowerCase().trim(), c));
+        List<Map<String, Object>> validadas = competencias.stream().map(c -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("nome", c.getNomeCompetencia());
+            item.put("proficiencia", c.getProficiencia());
+            item.put("status", "VALIDADA");
+            return item;
+        }).toList();
+        List<Map<String, Object>> pendentes = vagaCompetenciaRepository.findByVagaId(vagaId).stream()
+                .filter(req -> !porNome.containsKey(req.getNomeCompetencia().toLowerCase().trim()))
+                .map(req -> Map.<String, Object>of(
+                        "nome", req.getNomeCompetencia(),
+                        "status", "FALTANTE",
+                        "pesoExigido", req.getPesoExigido()))
+                .toList();
+
+        List<TalentoTrilha> trilhasCompletas = talentoTrilhaRepository.findByTalentoId(talentoId);
+        List<SubmissaoDesafio> entregas = submissaoDesafioRepository.findByTalentoId(talentoId);
+        java.util.Set<Integer> idsTrilhasConcluidas = trilhasCompletas.stream()
+                .map(TalentoTrilha::getTrilhaId).collect(java.util.stream.Collectors.toSet());
+        java.util.Set<Integer> idsTrilhasIniciadas = entregas.stream()
+                .map(SubmissaoDesafio::getDesafio)
+                .filter(java.util.Objects::nonNull)
+                .map(d -> d.getTrilha() != null ? d.getTrilha().getId() : null)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        Map<Integer, String> nomesTrilhas = trilhaRepository.findAllById(
+                        java.util.stream.Stream.concat(idsTrilhasIniciadas.stream(), idsTrilhasConcluidas.stream())
+                                .distinct().toList())
+                .stream().collect(java.util.stream.Collectors.toMap(
+                        t -> t.getId(), t -> t.getTitulo()));
+
+        Map<String, Object> resultado = new LinkedHashMap<>();
+        resultado.put("candidaturaId", candidatura.getId());
+        resultado.put("vagaId", vagaId);
+        resultado.put("talentoId", talentoId);
+        resultado.put("codigo", talento.getCodigoAnonimo());
+        resultado.put("municipio", talento.getMunicipio());
+        resultado.put("xp", talento.getNivelXp() == null ? 0 : talento.getNivelXp());
+        double match = competencias.stream().mapToInt(TalentoCompetencia::getProficiencia).average().orElse(0.0);
+        resultado.put("match", Math.round(match * 10.0) / 10.0);
+        resultado.put("competenciasValidadas", validadas);
+        resultado.put("competenciasPendentes", pendentes);
+        resultado.put("trilhasIniciadas", idsTrilhasIniciadas.stream()
+                .map(id -> Map.of("id", id, "titulo", nomesTrilhas.getOrDefault(id, "Trilha"), "status", "INICIADA"))
+                .toList());
+        resultado.put("trilhasConcluidas", idsTrilhasConcluidas.stream()
+                .map(id -> Map.of("id", id, "titulo", nomesTrilhas.getOrDefault(id, "Trilha"), "status", "CONCLUIDA"))
+                .toList());
+        resultado.put("desafios", entregas.stream().map(s -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", s.getId());
+            item.put("desafioId", s.getDesafio() != null ? s.getDesafio().getId() : null);
+            item.put("titulo", s.getDesafio() != null ? s.getDesafio().getTitulo() : "Desafio");
+            item.put("status", s.getStatus());
+            item.put("url", s.getUrlEntrega());
+            item.put("resumo", s.getResumo());
+            item.put("notaIA", s.getNotaIa());
+            item.put("feedbackIA", s.getFeedbackIa());
+            item.put("data", s.getDataSubmissao() != null ? s.getDataSubmissao().toString() : "");
+            return item;
+        }).toList());
+        resultado.put("ia", avaliacaoIa(competencias, match, vagaId));
+        return resultado;
     }
 
     /** Candidaturas do próprio talento (tela "Candidaturas"). */
@@ -176,7 +282,9 @@ public class CandidaturaService {
             m.put("id", c.getId());
             m.put("vagaId", c.getVagaId());
             m.put("vaga", v != null ? v.getTituloCargo() : "");
+            m.put("empresa", v != null && v.getRecrutador() != null ? v.getRecrutador().getNomeEmpresa() : "");
             m.put("municipio", v != null ? v.getMunicipio() : "");
+            m.put("modalidade", v != null ? v.getModalidade() : "");
             m.put("status", statusExposto(c));
             m.put("data", c.getDataCandidatura() != null ? c.getDataCandidatura().toString() : "");
             m.put("entrevista", c.getEntrevistaEm() != null ? c.getEntrevistaEm().toString() : null);

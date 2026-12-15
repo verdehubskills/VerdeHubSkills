@@ -1,9 +1,10 @@
 package com.verdehubskills.api.dto;
 
-import jakarta.validation.constraints.Email;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public record LoginRequestDTO(
-        @NotBlank @Email String email,
+        @JsonAlias({"email", "cpf"}) @NotBlank @Size(max = 150) String identificador,
         @NotBlank String senha
 ) {}

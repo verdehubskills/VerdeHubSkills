@@ -65,6 +65,17 @@ def conta_de(talento_id):
     return any(u.get("talento_id") == talento_id for u in auth_mock.USUARIOS)
 
 
+def recrutador_tem_candidatura(quem, talento_id):
+    """Recrutador só revisa evidências de quem se candidatou a uma vaga da própria empresa."""
+    for candidatura in CANDIDATURAS:
+        if candidatura.get("talento_id") != talento_id:
+            continue
+        vaga = next((v for v in VAGAS if v.get("id") == candidatura.get("vaga_id")), None)
+        if vaga and auth_mock.pode_ver_vaga(quem, vaga):
+            return True
+    return False
+
+
 def perfil_de(talento_id):
     """Perfil do talento: começa no seed (se houver) e recebe o que foi conquistado aqui.
 
@@ -146,7 +157,27 @@ def perfil_completo(talento_id):
 
 
 # Candidaturas reais: talento -> vaga (a triagem do recrutador lê daqui).
+# O seed já registra uma entrevista para o TALENTO-#042 na vaga 10; manter a
+# candidatura correspondente deixa a demonstração coerente no painel do recrutador/admin.
 CANDIDATURAS = []
+for entrevista in ENTREVISTAS:
+    try:
+        vaga_id = int(entrevista.get("vagaId"))
+    except (TypeError, ValueError):
+        continue
+    talento = next((t for t in TALENTOS if t.get("codigo") == entrevista.get("codigo")), None)
+    if talento is None:
+        continue
+    talento_id = int(talento["id"])
+    CANDIDATURAS.append({
+        "id": len(CANDIDATURAS) + 1,
+        "talento_id": talento_id,
+        "vaga_id": vaga_id,
+        "status": "EM_ANALISE",
+        "data": "",
+    })
+    SOLICITACOES[(talento_id, vaga_id)] = True
+PROXIMA_CANDIDATURA = [len(CANDIDATURAS) + 1]
 
 # Talentos eliminados de vez: o perfil não pode ser recriado pela visualização do admin.
 DELETADOS = set()
@@ -174,12 +205,16 @@ def salvar_foto(talento_id, valor):
 MINIMO_IDADE = 16
 
 def empresa_para_recrutador_id(empresa):
-    """No mock de demonstração todas as vagas do seed pertencem ao recrutador demo.
+    """No mock de demonstração, vagas do seed pertencem ao recrutador demo.
 
-    Assim o recrutador de teste enxerga a triagem de qualquer vaga — o mesmo que o
-    admin enxerga. No Java o dono vem da FK vaga.recrutador_id.
+    O ID precisa coincidir com auth_mock.USUARIOS: recrutador de demonstração usa
+    recrutador_id=1. Usar outro ID fazia o front ocultar todas as candidaturas.
     """
-    return 901
+    return 1
+
+
+for _vaga_seed in VAGAS:
+    _vaga_seed.setdefault("recrutadorId", empresa_para_recrutador_id(_vaga_seed.get("empresa")))
 
 
 def validar_nascimento(data_nascimento):
@@ -696,14 +731,18 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query)
 
         if self.path == "/api/validacao/submissoes":
-            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+            quem = self._exigir([auth_mock.PAPEL_ADMIN, auth_mock.PAPEL_RECRUTADOR])
             if not quem:
                 return
             desafios = {d["id"]: d for d in DESAFIOS}
             fila = []
             for x in SUBMISSOES:
-                if x.get("xp_creditado"):
+                if x.get("xp_creditado") or x.get("status") != "PENDENTE":
                     continue
+                talent_id = x.get("talento_id")
+                if quem["papel"] == auth_mock.PAPEL_RECRUTADOR:
+                    if not recrutador_tem_candidatura(quem, talent_id):
+                        continue
                 d = desafios.get(x.get("desafio_id"), {})
                 info = perfil_completo(x.get("talento_id") or 0)
                 fila.append({
@@ -712,6 +751,8 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                     "desafioId": x.get("desafio_id"), "desafio": d.get("titulo", ""),
                     "url": x.get("url"), "resumo": x.get("resumo", ""),
                     "status": x.get("status"), "xp": d.get("xpRecompensa", 0),
+                    "notaIA": (x.get("analise_ia") or {}).get("score"),
+                    "feedbackIA": (x.get("analise_ia") or {}).get("feedback"),
                     "data": x.get("data", ""),
                 })
             return self._send_json(fila)
@@ -722,10 +763,15 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             tid = quem.get("talentoId")
             minhas = [s for s in SUBMISSOES if s.get("talento_id") == tid]
-            desafios = {d["id"]: d.get("titulo", "") for d in DESAFIOS}
+            desafios = {d["id"]: d for d in DESAFIOS}
             return self._send_json([
-                {"id": s["id"], "desafio": desafios.get(s.get("desafio_id"), ""), "status": s["status"],
-                 "xpGanho": 25 if s.get("xp_creditado") else 0, "data": s.get("data") or ""}
+                {"id": s["id"], "desafioId": s.get("desafio_id"),
+                 "desafio": desafios.get(s.get("desafio_id"), {}).get("titulo", ""), "status": s["status"],
+                 "url": s.get("url", ""), "resumo": s.get("resumo", ""),
+                 "notaIA": (s.get("analise_ia") or {}).get("score"),
+                 "feedbackIA": (s.get("analise_ia") or {}).get("feedback"),
+                 "xpGanho": desafios.get(s.get("desafio_id"), {}).get("xpRecompensa", 0)
+                 if s.get("xp_creditado") else 0, "data": s.get("data") or ""}
                 for s in minhas
             ])
 
@@ -795,12 +841,15 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self.do_GET_candidaturas(quem)
 
         if parsed.path == "/api/estatisticas":
+            talentos_demo_ids = {int(t["id"]) for t in TALENTOS}
             reais = [u for u in auth_mock.USUARIOS
                      if u.get("papel") == auth_mock.PAPEL_TALENTO and u.get("talento_id")
+                     and u.get("talento_id") not in talentos_demo_ids
                      and u.get("ativo", True) and not u.get("exclusao_solicitada")]
             return self._send_json({"talentos": len(TALENTOS) + len(reais),
                                     "ficticios": len(TALENTOS), "reais": len(reais),
-                                    "vagas": len(VAGAS), "trilhas": len(TRILHAS)})
+                                    "vagas": len(VAGAS), "trilhas": len(TRILHAS),
+                                    "demonstracao": True})
 
         if parsed.path == "/api/moderacao/perfis":
             quem = self._exigir([auth_mock.PAPEL_ADMIN])
@@ -847,22 +896,90 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             })
 
         if parsed.path == "/api/desafios":
-            if not self._exigir():
-                return
-            return self._send_json(DESAFIOS)
+            return self._send_json([{**d, "status": "PENDENTE"} for d in DESAFIOS])
+
+        if parsed.path == "/api/trilhas":
+            return self._send_json(TRILHAS)
 
         if parsed.path == "/api/vagas":
-            if not self._exigir():
-                return
             ativas = []
             for v in VAGAS:
                 if v.get("status", "ativa") != "ativa":
                     continue
                 item = dict(v)
-                # Recrutador dono vem da empresa da vaga (Nexo = recrutador 901).
-                item["recrutadorId"] = empresa_para_recrutador_id(v.get("empresa"))
+                item["recrutadorId"] = v.get("recrutadorId")
                 ativas.append(item)
             return self._send_json(ativas)
+
+        if parsed.path == "/api/candidaturas/detalhes":
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
+            if not quem:
+                return
+            try:
+                vaga_id = int(query.get("vagaId", ["0"])[0])
+                talento_id = int(query.get("talentoId", ["0"])[0])
+            except (TypeError, ValueError):
+                return self._send_json({"erro": "Informe a vaga e o talento."}, 400)
+            vaga = next((v for v in VAGAS if int(v.get("id", 0)) == vaga_id), None)
+            candidatura = next((c for c in CANDIDATURAS
+                                if c.get("vaga_id") == vaga_id and c.get("talento_id") == talento_id), None)
+            if not vaga or not candidatura:
+                return self._send_json({"erro": "Candidatura não encontrada para esta vaga."}, 404)
+            if not auth_mock.pode_ver_vaga(quem, vaga):
+                return self._send_json({"erro": "Esta vaga pertence a outro recrutador."}, 403)
+            perfil = perfil_de(talento_id)
+            competencias = [dict(c) for c in perfil.get("competencias", []) if c.get("validada", True)]
+            por_nome = {str(c.get("nome", "")).strip().lower() for c in competencias}
+            requisitos = requisitos_vaga(vaga)
+            pendentes = [{"nome": nome, "status": "FALTANTE", "pesoExigido": peso}
+                         for nome, peso in requisitos if nome.strip().lower() not in por_nome]
+            desafios_por_id = {d.get("id"): d for d in DESAFIOS}
+            trilhas_por_id = {t.get("id"): t for t in TRILHAS}
+            entregas = [s for s in SUBMISSOES if s.get("talento_id") == talento_id]
+            iniciadas = {
+                desafios_por_id[s.get("desafio_id")].get("trilhaId")
+                for s in entregas
+                if desafios_por_id.get(s.get("desafio_id"), {}).get("trilhaId") is not None
+            }
+            concluidas = set(perfil.get("trilhasIds") or [])
+            resultado = {
+                "candidaturaId": candidatura.get("id"),
+                "vagaId": vaga_id,
+                "talentoId": talento_id,
+                "codigo": perfil.get("codigo"),
+                "municipio": perfil.get("municipio"),
+                "xp": perfil.get("xp", 0),
+                "match": calcular_match(perfil),
+                "competenciasValidadas": [
+                    {"nome": c.get("nome"), "proficiencia": c.get("proficiencia"), "status": "VALIDADA"}
+                    for c in competencias
+                ],
+                "competenciasPendentes": pendentes,
+                "trilhasIniciadas": [
+                    {"id": tid, "titulo": trilhas_por_id.get(tid, {}).get("titulo", "Trilha"), "status": "INICIADA"}
+                    for tid in sorted(iniciadas)
+                ],
+                "trilhasConcluidas": [
+                    {"id": tid, "titulo": trilhas_por_id.get(tid, {}).get("titulo", "Trilha"), "status": "CONCLUIDA"}
+                    for tid in sorted(concluidas)
+                ],
+                "desafios": [
+                    {
+                        "id": s.get("id"),
+                        "desafioId": s.get("desafio_id"),
+                        "titulo": desafios_por_id.get(s.get("desafio_id"), {}).get("titulo", "Desafio"),
+                        "status": s.get("status"),
+                        "url": s.get("url"),
+                        "resumo": s.get("resumo", ""),
+                        "notaIA": (s.get("analise_ia") or {}).get("score"),
+                        "feedbackIA": (s.get("analise_ia") or {}).get("feedback"),
+                        "data": s.get("data", ""),
+                    }
+                    for s in entregas
+                ],
+                "ia": avaliacao_ia(perfil, vaga),
+            }
+            return self._send_json(resultado)
 
         if parsed.path == "/api/candidaturas/vaga":
             quem = self._exigir([auth_mock.PAPEL_RECRUTADOR, auth_mock.PAPEL_ADMIN])
@@ -892,6 +1009,8 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                         status = "ENTREVISTA_SOLICITADA"
                 itens.append({
                     "candidaturaId": c["id"], "talentoId": c["talento_id"],
+                    "vagaId": vid, "vaga": vaga["titulo"], "empresa": vaga.get("empresa", ""),
+                    "municipioVaga": vaga.get("municipio", ""),
                     "codigo": p["codigo"], "municipio": p["municipio"],
                     "xp": p["xp"], "status": status, "data": c.get("data", ""),
                     "match": calcular_match(p), "aderencia": aderencia_vaga(p, vaga),
@@ -899,6 +1018,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                                      for x in p["competencias"]],
                     "trilhasConcluidas": len(p["trilhasIds"]),
                     "ia": avaliacao_ia(p, vaga),
+                    "entrevista": agendamento_de(c["talento_id"], vid),
                 })
             return self._send_json(itens)
 
@@ -926,9 +1046,12 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                         "competencias": p["competencias"], "trilhasIds": p["trilhasIds"],
                         "ficticio": False,
                     })
-            # Quem se candidatou de verdade vem primeiro: é a triagem da vaga.
             candidatos_de_verdade = {c["talento_id"] for c in CANDIDATURAS if c["vaga_id"] == vaga["id"]}
-            ordenados = sorted(candidatos, key=lambda t: (t["id"] in candidatos_de_verdade, calcular_match(t)), reverse=True)
+            ordenados = sorted(
+                candidatos,
+                key=lambda t: (calcular_match(t), len(t.get("trilhasIds") or [])),
+                reverse=True,
+            )
             # RN-07: nunca devolver nome, foto, genero ou cep no ranking
             return self._send_json([
                 {
@@ -974,6 +1097,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                           "vaga": vagas.get(c["vaga_id"], {}).get("titulo", ""),
                           "empresa": vagas.get(c["vaga_id"], {}).get("empresa", ""),
                           "municipio": vagas.get(c["vaga_id"], {}).get("municipio", ""),
+                          "modalidade": vagas.get(c["vaga_id"], {}).get("modalidade", ""),
                           "status": status, "data": c.get("data", ""),
              "entrevista": agendamento_de(c["talento_id"], c["vaga_id"])})
         return self._send_json(itens)
@@ -1007,10 +1131,11 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
 
         if self.path == "/api/auth/login":
-            email = (body.get("email") or "").strip().lower()
-            usuario = auth_mock.usuario_por_email(email)
+            identificador = str(body.get("identificador") or body.get("email") or body.get("cpf") or "").strip()
+            usuario = auth_mock.usuario_por_email(identificador) if "@" in identificador \
+                else auth_mock.usuario_por_cpf(identificador)
             if not usuario or not auth_mock.senha_confere(body.get("senha") or "", usuario["senha_hash"]):
-                return self._send_json({"erro": "E-mail ou senha inválidos."}, 401)
+                return self._send_json({"erro": "E-mail, CPF ou senha inválidos."}, 401)
             if not usuario["ativo"]:
                 return self._send_json({"erro": "Conta desativada. Fale com o administrador da plataforma."}, 401)
             resp = auth_mock.resposta_login(usuario)
@@ -1051,9 +1176,11 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return
             usuario = auth_mock.usuario_por_id(quem["usuarioId"])
             if not auth_mock.senha_confere(body.get("senhaAtual") or "", usuario["senha_hash"]):
-                return self._send_json({"erro": "Senha atual incorreta."}, 401)
+                return self._send_json({"erro": "Senha atual incorreta."}, 400)
             if len(body.get("novaSenha") or "") < 8:
                 return self._send_json({"erro": "A nova senha precisa ter pelo menos 8 caracteres."}, 400)
+            if auth_mock.senha_confere(body["novaSenha"], usuario["senha_hash"]):
+                return self._send_json({"erro": "A nova senha precisa ser diferente da atual."}, 400)
             usuario["senha_hash"] = auth_mock.bcrypt_hash(body["novaSenha"])
             usuario["trocar_senha"] = False
             return self._send_json(auth_mock.resposta_login(usuario))
@@ -1075,8 +1202,8 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self._send_json({"sucesso": True,
                                     "mensagem": "Consentimento revogado. O registro com a data fica guardado como prova."})
 
-        if self.path.startswith("/api/validacao/submissoes/") and self.path.endswith("/aprovar"):
-            quem = self._exigir([auth_mock.PAPEL_ADMIN])
+        if self.path.startswith("/api/validacao/submissoes/") and self.path.endswith(("/aprovar", "/reprovar")):
+            quem = self._exigir([auth_mock.PAPEL_ADMIN, auth_mock.PAPEL_RECRUTADOR])
             if not quem:
                 return
             try:
@@ -1086,6 +1213,22 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             submissao = next((x for x in SUBMISSOES if x["id"] == sid), None)
             if not submissao:
                 return self._send_json({"erro": "Submissão não encontrada"}, 404)
+            if quem["papel"] == auth_mock.PAPEL_RECRUTADOR \
+                    and not recrutador_tem_candidatura(quem, submissao.get("talento_id")):
+                return self._send_json({"erro": "Esta entrega não pertence a uma candidatura das suas vagas."}, 403)
+            if self.path.endswith("/reprovar"):
+                if submissao.get("xp_creditado") or submissao.get("status") == "APROVADO":
+                    return self._send_json({"erro": "Uma entrega aprovada não pode ser reprovada."}, 409)
+                submissao["status"] = "REPROVADO"
+                perfil = perfil_de(submissao["talento_id"])
+                return self._send_json({
+                    "submissaoId": sid, "talentoId": submissao["talento_id"],
+                    "desafioId": submissao["desafio_id"], "status": "REPROVADO",
+                    "mensagem": "Entrega reprovada. Nenhum XP foi creditado; o talento pode enviar outra.",
+                    "xpCreditado": 0, "xpTotal": perfil["xp"],
+                })
+            if submissao.get("status") == "REPROVADO":
+                return self._send_json({"erro": "Uma entrega reprovada não pode ser aprovada."}, 409)
             submissao["status"] = "APROVADO"
             ganho, comp = creditar_xp(submissao, body.get("proficiencia"))
             perfil = perfil_de(submissao["talento_id"])
@@ -1115,6 +1258,29 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "emailContato": contato.get("email_contato"), "telefone": contato.get("telefone"),
                 "cnpj": contato.get("cnpj"), "site": contato.get("site"),
             }, 201)
+
+        if self.path == "/api/vagas":
+            quem = self._exigir([auth_mock.PAPEL_RECRUTADOR])
+            if not quem:
+                return
+            titulo = (body.get("titulo") or "").strip()
+            municipio = (body.get("municipio") or "").strip()
+            modalidade = (body.get("modalidade") or "").strip().lower()
+            if not titulo or not municipio:
+                return self._send_json({"erro": "Informe o título e o município da vaga."}, 400)
+            if modalidade not in ("presencial", "híbrido", "hibrido", "remoto"):
+                return self._send_json({"erro": "Modalidade inválida."}, 400)
+            usuario = auth_mock.usuario_por_id(quem["usuarioId"]) or {}
+            empresa = usuario.get("nome_exibicao") or "Empresa"
+            vaga = {
+                "id": max((int(v.get("id", 0)) for v in VAGAS), default=0) + 1,
+                "titulo": titulo, "empresa": empresa, "municipio": municipio,
+                "modalidade": "híbrido" if modalidade == "hibrido" else modalidade,
+                "status": "ativa",
+            }
+            VAGAS.append(vaga)
+            vaga["recrutadorId"] = quem.get("recrutadorId")
+            return self._send_json(vaga, 201)
 
         if self._exigir_troca_de_senha(self.path):
             return
@@ -1242,8 +1408,13 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self._send_json({"sucesso": True, "mensagem": "Entrevista solicitada: o candidato já pode ser agendado."})
 
         if self.path == "/api/submissoes":
-            quem = auth_mock.quem_e(self._token() or "")
-            talento_id = (quem or {}).get("talentoId") or body.get("talentoId")
+            quem = self._exigir([auth_mock.PAPEL_TALENTO])
+            if not quem:
+                return
+            talento_id = quem.get("talentoId")
+            if not talento_id:
+                return self._send_json({"erro": "Conta de talento inválida."}, 403)
+            analise_ia = analisar_entrega_ia(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", ""))
             submissao = {
                 "id": 100 + len(SUBMISSOES),
                 "talento_id": talento_id,
@@ -1253,6 +1424,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "status": "PENDENTE",
                 "xp_creditado": False,
                 "data": auth_mock.agora(),
+                "analise_ia": analise_ia,
             }
             SUBMISSOES.append(submissao)
             return self._send_json({
@@ -1265,7 +1437,7 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "mensagem": "Entrega recebida. O XP entra no seu perfil depois da validação.",
                 "xpCreditado": 0,
                 "xpTotal": perfil_de(talento_id)["xp"] if talento_id else 0,
-                "analiseIA": analisar_entrega_ia(body.get("desafioId"), body.get("resumo", ""), body.get("urlEntrega", ""))
+                "analiseIA": analise_ia
             }, 201)
 
         if self.path == "/api/recrutamento/solicitar-entrevista":

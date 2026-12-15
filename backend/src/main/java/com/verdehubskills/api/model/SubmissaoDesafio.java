@@ -22,6 +22,15 @@ public class SubmissaoDesafio {
     @Column(name = "url_entrega", nullable = false, length = 255)
     private String urlEntrega;
 
+    @Column(columnDefinition = "TEXT")
+    private String resumo;
+
+    @Column(name = "nota_ia")
+    private Integer notaIa;
+
+    @Column(name = "feedback_ia", columnDefinition = "TEXT")
+    private String feedbackIa;
+
     @Column(length = 30)
     private String status = "PENDENTE";
 
@@ -40,6 +49,12 @@ public class SubmissaoDesafio {
     public void setDesafio(Desafio desafio) { this.desafio = desafio; }
     public String getUrlEntrega() { return urlEntrega; }
     public void setUrlEntrega(String urlEntrega) { this.urlEntrega = urlEntrega; }
+    public String getResumo() { return resumo; }
+    public void setResumo(String resumo) { this.resumo = resumo; }
+    public Integer getNotaIa() { return notaIa; }
+    public void setNotaIa(Integer notaIa) { this.notaIa = notaIa; }
+    public String getFeedbackIa() { return feedbackIa; }
+    public void setFeedbackIa(String feedbackIa) { this.feedbackIa = feedbackIa; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public Boolean getXpCreditado() { return xpCreditado; }

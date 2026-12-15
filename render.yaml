@@ -1,5 +1,4 @@
-# VerdeHubSkills no Render: um serviço só serve front + API, com PostgreSQL ligado.
-# Deploy: Render > New > Blueprint > escolher este repositório. Só pede a GEMINI_API_KEY (opcional).
+# Produção sem perfis, contas ou candidaturas de demonstração.
 services:
   - type: web
     name: verdehubskills
@@ -12,34 +11,40 @@ services:
     envVars:
       - key: JAVA_VERSION
         value: "17"
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
       - key: DB_HOST
         fromDatabase:
-          name: verdehubskills-db
+          name: verdehubskills-live-db
           property: host
       - key: DB_PORT
         fromDatabase:
-          name: verdehubskills-db
+          name: verdehubskills-live-db
           property: port
       - key: DB_NAME
         fromDatabase:
-          name: verdehubskills-db
+          name: verdehubskills-live-db
           property: database
       - key: DB_USER
         fromDatabase:
-          name: verdehubskills-db
+          name: verdehubskills-live-db
           property: user
       - key: DB_PASSWORD
         fromDatabase:
-          name: verdehubskills-db
+          name: verdehubskills-live-db
           property: password
       - key: GEMINI_API_KEY
         sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        generateValue: true
       # Segredo do JWT: o Render gera e guarda; nunca vai para o repositório.
       - key: JWT_SECRET
         generateValue: true
 
 databases:
-  - name: verdehubskills-db
+  - name: verdehubskills-live-db
     plan: free
-    databaseName: verdehubskills
+    databaseName: verdehubskills_live
     user: verdehubskills

@@ -12,12 +12,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Validação da entrega. Só o ADMIN (mentor da plataforma) aprova: é a aprovação que
- * credita XP e grava a competência comprovada no perfil do talento.
+ * Admin revisa todas as entregas; recrutador revisa somente entregas de talentos
+ * candidatos a vagas da própria empresa.
  */
 @RestController
 @RequestMapping("/api/validacao")
-@PreAuthorize("hasRole('ADMIN')")
 public class ValidacaoController {
 
     private final PlataformaService plataformaService;
@@ -34,13 +33,15 @@ public class ValidacaoController {
         return ResponseEntity.ok(plataformaService.minhasEntregas(quem));
     }
 
-    /** Fila de entregas esperando aprovação: é o que o admin vê para aprovar e liberar XP. */
+    /** Fila pendente do admin ou do recrutador dono das vagas às quais houve candidatura. */
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
     @GetMapping("/submissoes")
     public ResponseEntity<List<Map<String, Object>>> submissoesPendentes(
             @AuthenticationPrincipal UsuarioAutenticado quem) {
-        return ResponseEntity.ok(plataformaService.submissoesPendentes());
+        return ResponseEntity.ok(plataformaService.submissoesPendentes(quem));
     }
 
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
     @PostMapping("/submissoes/{id}/aprovar")
     public ResponseEntity<SubmissaoResponseDTO> aprovar(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                         @PathVariable Integer id,
@@ -49,6 +50,13 @@ public class ValidacaoController {
         if (body != null && body.get("proficiencia") instanceof Number n) {
             proficiencia = n.intValue();
         }
-        return ResponseEntity.ok(plataformaService.creditarXpDaAprovacao(id, proficiencia));
+        return ResponseEntity.ok(plataformaService.creditarXpDaAprovacao(quem, id, proficiencia));
+    }
+
+    @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
+    @PostMapping("/submissoes/{id}/reprovar")
+    public ResponseEntity<SubmissaoResponseDTO> reprovar(
+            @AuthenticationPrincipal UsuarioAutenticado quem, @PathVariable Integer id) {
+        return ResponseEntity.ok(plataformaService.reprovarEntrega(quem, id));
     }
 }

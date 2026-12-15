@@ -488,14 +488,35 @@ SELECT 2, 'Organização', 'Economia Verde', 95 WHERE NOT EXISTS (SELECT 1 FROM 
 INSERT INTO talento_competencias (talento_id, nome_competencia, categoria, proficiencia)
 SELECT 2, 'Comunicação', 'Operações Sustentáveis', 96 WHERE NOT EXISTS (SELECT 1 FROM talento_competencias WHERE talento_id = 2 AND nome_competencia = 'Comunicação');
 INSERT INTO talento_trilhas (talento_id, trilha_id)
-SELECT 2, 2 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 2);
+SELECT 2, 1 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 1);
 INSERT INTO talento_trilhas (talento_id, trilha_id)
-SELECT 2, 4 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 4);
+SELECT 2, 3 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 3);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 2, 6 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 6);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 2, 8 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 8);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 2, 9 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 9);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 2, 10 WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas WHERE talento_id = 2 AND trilha_id = 10);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 1, trilha_id FROM (VALUES (1), (2), (4), (5), (7)) AS seed(trilha_id)
+WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas tt WHERE tt.talento_id = 1 AND tt.trilha_id = seed.trilha_id);
+INSERT INTO talento_trilhas (talento_id, trilha_id)
+SELECT 3, trilha_id FROM (VALUES (2), (4), (5), (7)) AS seed(trilha_id)
+WHERE NOT EXISTS (SELECT 1 FROM talento_trilhas tt WHERE tt.talento_id = 3 AND tt.trilha_id = seed.trilha_id);
 
 -- Consentimento registrado para as contas de demonstração (versão dos termos 1.0).
 INSERT INTO consentimentos (usuario_id, finalidade, versao_documento, aceito)
 SELECT u.id, 'TERMOS_E_PRIVACIDADE', '1.0', TRUE FROM usuarios u
 WHERE NOT EXISTS (SELECT 1 FROM consentimentos c WHERE c.usuario_id = u.id AND c.finalidade = 'TERMOS_E_PRIVACIDADE');
+
+-- A entrevista de demonstração de #042 corresponde a uma candidatura real da vaga 10.
+INSERT INTO candidaturas (talento_id, vaga_id, status, entrevista_solicitada)
+SELECT id, 10, 'EM_ANALISE', TRUE
+FROM talentos
+WHERE codigo_anonimo = 'TALENTO-#042'
+ON CONFLICT (talento_id, vaga_id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('usuarios', 'id'), (SELECT MAX(id) FROM usuarios));
 SELECT setval(pg_get_serial_sequence('recrutadores', 'id'), (SELECT MAX(id) FROM recrutadores));

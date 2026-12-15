@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 
@@ -124,6 +125,11 @@ def usuario_por_email(email):
     email = (email or "").strip().lower()
     return next((u for u in USUARIOS if u["email"] == email), None)
 
+def usuario_por_cpf(cpf):
+    normalizado = normalizar_cpf(cpf)
+    if not normalizado:
+        return None
+    return next((u for u in USUARIOS if u.get("cpf") == normalizado), None)
 
 def usuario_por_id(uid):
     return next((u for u in USUARIOS if u["id"] == uid), None)
@@ -161,12 +167,38 @@ def resposta_login(usuario):
         "codigo": usuario.get("codigo") or usuario.get("nome_exibicao") or "",
     }
 
+def normalizar_cpf(valor):
+    texto = str(valor or "").strip()
+    if re.fullmatch(r"[0-9]{11}", texto):
+        cpf = texto
+    elif re.fullmatch(r"[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}", texto):
+        cpf = re.sub(r"[^0-9]", "", texto)
+    else:
+        return None
+    if len(set(cpf)) == 1:
+        return None
+
+    def calcular(base):
+        soma = sum(int(digito) * (len(base) + 1 - indice)
+                   for indice, digito in enumerate(base))
+        resto = soma % 11
+        return 0 if resto < 2 else 11 - resto
+
+    if calcular(cpf[:9]) != int(cpf[9]) or calcular(cpf[:10]) != int(cpf[10]):
+        return None
+    return cpf
+
 
 def cadastrar_talento(body, proximo_codigo):
     """Cadastro público: sempre TALENTO. Campo papel/role do cliente é ignorado."""
     email = (body.get("email") or "").strip().lower()
     if usuario_por_email(email):
         return None, (409, {"erro": "Este e-mail já está cadastrado. Faça login."})
+    cpf = normalizar_cpf(body.get("cpf"))
+    if not cpf:
+        return None, (400, {"erro": "Informe um CPF válido com 11 dígitos verificadores corretos."})
+    if any(u.get("cpf") == cpf for u in USUARIOS):
+        return None, (409, {"erro": "Este CPF já está cadastrado. Faça login."})
     senha = body.get("senha") or ""
     if len(senha) < 8:
         return None, (400, {"erro": "A senha precisa ter pelo menos 8 caracteres."})
@@ -178,6 +210,7 @@ def cadastrar_talento(body, proximo_codigo):
     codigo = f"TALENTO-#{talento_id:03d}"
     usuario = {
         "id": PROXIMO_ID[0], "email": email, "senha_hash": bcrypt_hash(senha),
+        "cpf": cpf,
         "papel": PAPEL_TALENTO, "ativo": True, "pendente": False, "trocar_senha": False,
         "talento_id": talento_id, "recrutador_id": None,
         "nome_exibicao": codigo, "nome": (body.get("nome") or "").strip(),
@@ -195,6 +228,9 @@ def criar_recrutador(body):
     email = (body.get("email") or "").strip().lower()
     if usuario_por_email(email):
         return None, (409, {"erro": "Este e-mail já está cadastrado."})
+    cnpj = formatar_cnpj(body.get("cnpj"))
+    if not cnpj:
+        return None, (400, {"erro": "Informe um CNPJ válido com 14 dígitos e verificadores corretos."})
     PROXIMO_ID[0] += 1
     senha_temporaria = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789") for _ in range(12))
     recrutador_id = 900 + PROXIMO_ID[0]
@@ -203,7 +239,7 @@ def criar_recrutador(body):
         "responsavel": (body.get("responsavel") or "").strip(),
         "email_contato": (body.get("emailContato") or email).strip(),
         "telefone": (body.get("telefone") or "").strip(),
-        "cnpj": (body.get("cnpj") or "").strip(),
+        "cnpj": cnpj,
         "site": (body.get("site") or "").strip(),
     }
     usuario = {
@@ -215,6 +251,29 @@ def criar_recrutador(body):
     }
     USUARIOS.append(usuario)
     return (usuario, senha_temporaria, recrutador_id), None
+
+
+def formatar_cnpj(valor):
+    valor = str(valor or "").strip()
+    if re.fullmatch(r"[0-9]{14}", valor):
+        digitos = valor
+    elif re.fullmatch(r"[0-9]{2}\.[0-9]{3}\.[0-9]{3}/[0-9]{4}-[0-9]{2}", valor):
+        digitos = re.sub(r"[^0-9]", "", valor)
+    else:
+        return None
+    if len(set(digitos)) == 1:
+        return None
+
+    def calcular(base, pesos):
+        soma = sum(int(digito) * peso for digito, peso in zip(base, pesos))
+        resto = soma % 11
+        return 0 if resto < 2 else 11 - resto
+
+    primeiro = calcular(digitos[:12], [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    segundo = calcular(digitos[:12] + str(primeiro), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    if digitos[-2:] != f"{primeiro}{segundo}":
+        return None
+    return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
 
 
 def novidades_de(usuario_id):
@@ -286,19 +345,12 @@ def senha_confere(senha, hash_guardado):
 
 
 def pode_ver_vaga(quem, vaga):
-    """Dono da vaga: recrutador da própria empresa; admin vê todas.
-
-    O seed traz o nome da empresa na vaga, então a comparação é por empresa.
-    """
+    """Recrutador vê as vagas atribuídas ao seu ID; admin vê todas."""
     if not quem:
         return False
     if quem["papel"] == PAPEL_ADMIN:
         return True
     if quem["papel"] != PAPEL_RECRUTADOR:
         return False
-    usuario = usuario_por_id(quem["usuarioId"])
-    # Recrutador de demonstração (id 1): enxerga as vagas do seed, como o admin.
-    if (usuario or {}).get("recrutador_id") in (1, 901):
-        return True
-    empresa = (usuario or {}).get("nome_exibicao") or ""
-    return empresa == (vaga.get("empresa") or "")
+    dono = vaga.get("recrutadorId")
+    return dono is not None and int(dono) == int(quem.get("recrutadorId") or 0)
