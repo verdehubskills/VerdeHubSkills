@@ -142,21 +142,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_cpf_unique ON usuarios (cpf) WHER
 CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_usuarios_recrutador ON usuarios (recrutador_id);
 
--- Códigos temporários de e-mail: guardamos somente hash, finalidade e validade.
-CREATE TABLE IF NOT EXISTS email_verification_codes (
-    id BIGSERIAL PRIMARY KEY,
-    recipient_email VARCHAR(150) NOT NULL,
-    user_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE,
-    purpose VARCHAR(30) NOT NULL,
-    code_hash VARCHAR(100) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    consumed_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX IF NOT EXISTS idx_email_verification_recipient_purpose_created
-    ON email_verification_codes (recipient_email, purpose, created_at);
-
 -- =========================================================
 -- XP e competência comprovada (ADR 0005): o XP do talento só sobe por
 -- entrega APROVADA, e cada aprovação grava a competência com a data.

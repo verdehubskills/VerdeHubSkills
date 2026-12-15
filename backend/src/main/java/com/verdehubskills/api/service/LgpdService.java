@@ -34,7 +34,6 @@ public class LgpdService {
     private final SubmissaoDesafioRepository submissaoRepository;
     private final PasswordEncoder passwordEncoder;
     private final ConsentimentoService consentimentoService;
-    private final EmailVerificationService emailVerificationService;
 
     public LgpdService(UsuarioRepository usuarioRepository,
                        TalentoRepository talentoRepository,
@@ -42,8 +41,7 @@ public class LgpdService {
                        TalentoTrilhaRepository trilhaRepository,
                        SubmissaoDesafioRepository submissaoRepository,
                        PasswordEncoder passwordEncoder,
-                       ConsentimentoService consentimentoService,
-                       EmailVerificationService emailVerificationService) {
+                       ConsentimentoService consentimentoService) {
         this.usuarioRepository = usuarioRepository;
         this.talentoRepository = talentoRepository;
         this.competenciaRepository = competenciaRepository;
@@ -51,7 +49,6 @@ public class LgpdService {
         this.submissaoRepository = submissaoRepository;
         this.passwordEncoder = passwordEncoder;
         this.consentimentoService = consentimentoService;
-        this.emailVerificationService = emailVerificationService;
     }
 
     @Transactional
@@ -135,18 +132,13 @@ public class LgpdService {
     @Transactional
     public Map<String, Object> excluirConta(UsuarioAutenticado quem, ExclusaoContaDTO req) {
         if (quem == null || !(quem.isTalento() || quem.isRecrutador())) {
-            throw new AcessoNegadoException("A exclusão por código não está disponível para este perfil.");
+            throw new AcessoNegadoException("A exclusão não está disponível para este perfil.");
         }
         Usuario usuario = usuarioRepository.findById(quem.usuarioId())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
         if (!passwordEncoder.matches(req.senha(), usuario.getSenhaHash())) {
             throw new IllegalArgumentException("Senha incorreta. A exclusão não foi feita.");
         }
-        if (!emailVerificationService.consumirCodigo(
-                usuario.getEmail(), usuario.getId(), EmailCodePurpose.ACCOUNT_DELETION, req.codigo())) {
-            throw new IllegalArgumentException("Código de e-mail inválido ou expirado. Solicite outro código.");
-        }
-
         Integer talentoId = usuario.getTalentoId();
         if (talentoId != null) {
             talentoRepository.findById(talentoId).ifPresent(t -> {

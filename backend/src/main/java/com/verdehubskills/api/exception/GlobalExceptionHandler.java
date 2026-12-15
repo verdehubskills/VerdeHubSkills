@@ -51,27 +51,6 @@ public class GlobalExceptionHandler {
         ));
     }
 
-    @ExceptionHandler(EmailCodeRateLimitException.class)
-    public ResponseEntity<Map<String, Object>> handleEmailCodeRateLimit(EmailCodeRateLimitException ex) {
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of(
-                "timestamp", OffsetDateTime.now(),
-                "status", HttpStatus.TOO_MANY_REQUESTS.value(),
-                "error", "Limite de solicitações",
-                "message", ex.getMessage()
-        ));
-    }
-
-    @ExceptionHandler(EmailDeliveryException.class)
-    public ResponseEntity<Map<String, Object>> handleEmailDelivery(EmailDeliveryException ex) {
-        log.warn("Não foi possível enviar código por e-mail: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                "timestamp", OffsetDateTime.now(),
-                "status", HttpStatus.SERVICE_UNAVAILABLE.value(),
-                "error", "Serviço de e-mail indisponível",
-                "message", "Não foi possível enviar o código. Verifique a configuração do serviço de e-mail e tente novamente."
-        ));
-    }
-
     @ExceptionHandler(CredenciaisInvalidasException.class)
     public ResponseEntity<Map<String, Object>> handleCredenciais(CredenciaisInvalidasException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(

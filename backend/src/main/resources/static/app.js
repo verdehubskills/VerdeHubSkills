@@ -580,7 +580,6 @@ let apiOnline = false;
 let modoDemonstracao = false;
 
 let sessaoAtual = null;
-let emailCadastroCodigo = "";
 
 function tokenAtual() {
   return sessaoAtual && sessaoAtual.token ? sessaoAtual.token : null;
@@ -617,27 +616,15 @@ async function entrarComConta(identificador, senha) {
   return dados;
 }
 
-async function cadastrarTalentoNoServidor(nome, email, codigoEmail, cpf, senha, municipio, aceiteTermos, aceiteMarketing) {
+async function cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing) {
   const resp = await fetch(API + "/api/auth/cadastro", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nome, email, codigoEmail, cpf, senha, municipio, aceiteTermos, aceiteMarketing })
+    body: JSON.stringify({ nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing })
   });
   const dados = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar a conta.");
   return dados;
-}
-
-function mostrarCodigoDemo(elementId, dados) {
-  const aviso = document.getElementById(elementId);
-  if (!aviso) return;
-  if (dados && dados.codigoDemo) {
-    aviso.textContent = `Código de teste local: ${dados.codigoDemo}`;
-    aviso.classList.remove("hidden");
-  } else {
-    aviso.textContent = "";
-    aviso.classList.add("hidden");
-  }
 }
 
 function abrirSessaoComResposta(dados) {
@@ -968,7 +955,6 @@ async function processarLogin(event) {
 
 function abrirModalCadastro() {
   fecharModalLogin();
-  limparCodigoCadastro();
   const modal = document.getElementById("cadastro-modal");
   const erro = document.getElementById("cadastro-erro");
   if (erro) erro.classList.add("hidden");
@@ -976,73 +962,8 @@ function abrirModalCadastro() {
 }
 
 function fecharModalCadastro() {
-  limparCodigoCadastro();
   const modal = document.getElementById("cadastro-modal");
   if (modal) modal.classList.add("hidden");
-}
-
-function limparCodigoCadastro() {
-  emailCadastroCodigo = "";
-  const container = document.getElementById("cadastro-verificacao");
-  const codigo = document.getElementById("cadastro-codigo-email");
-  const botao = document.getElementById("cadastro-submit");
-  const aviso = document.getElementById("cadastro-codigo-info");
-  if (container) container.classList.add("hidden");
-  if (codigo) {
-    codigo.value = "";
-    codigo.disabled = true;
-  }
-  if (botao) botao.textContent = "Enviar código e continuar";
-  if (aviso) {
-    aviso.textContent = "";
-    aviso.classList.add("hidden");
-  }
-}
-
-async function solicitarCodigoCadastro() {
-  const email = (document.getElementById("cadastro-email")?.value || "").trim().toLowerCase();
-  const erro = document.getElementById("cadastro-erro");
-  if (!email) {
-    if (erro) {
-      erro.textContent = "Informe seu e-mail antes de solicitar o código.";
-      erro.classList.remove("hidden");
-    }
-    return false;
-  }
-  try {
-    const resp = await fetch(API + "/api/auth/cadastro/codigo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email })
-    });
-    const dados = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível enviar o código.");
-    emailCadastroCodigo = email;
-    const container = document.getElementById("cadastro-verificacao");
-    const codigo = document.getElementById("cadastro-codigo-email");
-    const botao = document.getElementById("cadastro-submit");
-    const aviso = document.getElementById("cadastro-codigo-info");
-    if (container) container.classList.remove("hidden");
-    if (codigo) {
-      codigo.value = "";
-      codigo.disabled = false;
-      codigo.focus();
-    }
-    if (botao) botao.textContent = "Criar conta de talento";
-    mostrarCodigoDemo("cadastro-codigo-demo", dados);
-    if (aviso) {
-      aviso.textContent = dados.mensagem || "Se o e-mail puder receber o código, você receberá uma mensagem válida por 10 minutos.";
-      aviso.classList.remove("hidden");
-    }
-    if (erro) erro.classList.add("hidden");
-    return true;
-  } catch (e) {
-    if (erro) {
-      erro.textContent = e.message || "Não foi possível enviar o código.";
-      erro.classList.remove("hidden");
-    }
-    return false;
-  }
 }
 
 function validarCPF(valor) {
@@ -1093,13 +1014,7 @@ async function processarCadastro(event) {
   }
 
   try {
-    if (emailCadastroCodigo !== email) {
-      await solicitarCodigoCadastro();
-      return;
-    }
-    const codigoEmail = (document.getElementById("cadastro-codigo-email")?.value || "").trim();
-    if (!/^\d{6}$/.test(codigoEmail)) return mostrarErro("Informe o código de 6 dígitos enviado por e-mail.");
-    const dados = await cadastrarTalentoNoServidor(nome, email, codigoEmail, cpf, senha, municipio, aceiteTermos, aceiteMarketing);
+    const dados = await cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing);
     fecharModalCadastro();
     abrirSessaoComResposta(dados);
     mostrarToast("Conta de talento criada. Você já pode acessar trilhas, desafios e vagas.");
@@ -1125,16 +1040,10 @@ function abrirModalTrocarSenha() {
     : "Informe sua senha atual e escolha uma nova senha.";
   if (labelAtual) labelAtual.textContent = obrigatoria ? "Senha temporária" : "Senha atual";
   if (cancelar) cancelar.classList.toggle("hidden", obrigatoria);
-  ["senha-atual", "senha-nova", "senha-codigo"].forEach((id) => {
+  ["senha-atual", "senha-nova"].forEach((id) => {
     const campo = document.getElementById(id);
     if (campo) campo.value = "";
   });
-  const codigoInfo = document.getElementById("senha-codigo-info");
-  if (codigoInfo) {
-    codigoInfo.textContent = "";
-    codigoInfo.classList.add("hidden");
-  }
-  mostrarCodigoDemo("senha-codigo-demo", null);
   if (modal) modal.classList.remove("hidden");
 }
 
@@ -1144,32 +1053,10 @@ function fecharModalTrocarSenha() {
   if (modal) modal.classList.add("hidden");
 }
 
-async function solicitarCodigoTrocaSenha() {
-  const info = document.getElementById("senha-codigo-info");
-  try {
-    const resp = await apiFetch("/api/auth/trocar-senha/codigo", { method: "POST" });
-    const dados = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível enviar o código.");
-    if (info) {
-      info.textContent = dados.mensagem || "Se o e-mail puder receber o código, enviaremos uma mensagem válida por 10 minutos.";
-      info.classList.remove("hidden");
-    }
-    const codigo = document.getElementById("senha-codigo");
-    if (codigo) codigo.value = "";
-    mostrarCodigoDemo("senha-codigo-demo", dados);
-  } catch (e) {
-    if (info) {
-      info.textContent = e.message === "401" ? "Sua sessão expirou. Entre novamente." : (e.message || "Não foi possível enviar o código.");
-      info.classList.remove("hidden");
-    }
-  }
-}
-
 async function processarTrocaSenha(event) {
   event.preventDefault();
   const atual = (document.getElementById("senha-atual")?.value || "").trim();
   const nova = (document.getElementById("senha-nova")?.value || "").trim();
-  const codigo = (document.getElementById("senha-codigo")?.value || "").trim();
   const erro = document.getElementById("senha-erro");
   const mostrarErro = (msg) => {
     if (erro) {
@@ -1178,11 +1065,10 @@ async function processarTrocaSenha(event) {
     }
   };
   if (nova.length < 8) return mostrarErro("A nova senha precisa ter pelo menos 8 caracteres.");
-  if (!/^\d{6}$/.test(codigo)) return mostrarErro("Informe o código de 6 dígitos enviado por e-mail.");
   try {
     const resp = await apiFetch("/api/auth/trocar-senha", {
       method: "POST",
-      body: JSON.stringify({ senhaAtual: atual, novaSenha: nova, codigo })
+      body: JSON.stringify({ senhaAtual: atual, novaSenha: nova })
     });
     const dados = await resp.json().catch(() => ({}));
     if (!resp.ok) return mostrarErro(dados.erro || dados.message || "Não foi possível trocar a senha.");
@@ -3865,46 +3751,17 @@ async function revogarConsentimento(finalidade) {
 
 function abrirExclusaoConta() {
   const caixa = document.getElementById("lgpd-exclusao");
-  const codigo = document.getElementById("lgpd-codigo");
-  const info = document.getElementById("lgpd-codigo-info");
-  if (codigo) codigo.value = "";
-  if (info) {
-    info.textContent = "";
-    info.classList.add("hidden");
-  }
-  mostrarCodigoDemo("lgpd-codigo-demo", null);
+  const senha = document.getElementById("lgpd-senha");
+  if (senha) senha.value = "";
   if (caixa) caixa.classList.remove("hidden");
-}
-
-async function solicitarCodigoExclusaoConta() {
-  const info = document.getElementById("lgpd-codigo-info");
-  try {
-    const resp = await apiFetch("/api/auth/excluir-conta/codigo", { method: "POST" });
-    const dados = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível enviar o código.");
-    if (info) {
-      info.textContent = dados.mensagem || "Se o e-mail puder receber o código, enviaremos uma mensagem válida por 10 minutos.";
-      info.classList.remove("hidden");
-    }
-    const codigo = document.getElementById("lgpd-codigo");
-    if (codigo) codigo.value = "";
-    mostrarCodigoDemo("lgpd-codigo-demo", dados);
-  } catch (e) {
-    if (info) {
-      info.textContent = e.message === "401" ? "Sua sessão expirou. Entre novamente." : (e.message || "Não foi possível enviar o código.");
-      info.classList.remove("hidden");
-    }
-  }
 }
 
 async function confirmarExclusaoConta(event) {
   event.preventDefault();
   const senha = (document.getElementById("lgpd-senha")?.value || "").trim();
-  const codigo = (document.getElementById("lgpd-codigo")?.value || "").trim();
   if (!senha) return mostrarToast("Digite sua senha para confirmar.");
-  if (!/^\d{6}$/.test(codigo)) return mostrarToast("Informe o código de 6 dígitos enviado por e-mail.");
   try {
-    const resp = await apiFetch("/api/lgpd/conta", { method: "DELETE", body: JSON.stringify({ senha, codigo }) });
+    const resp = await apiFetch("/api/lgpd/conta", { method: "DELETE", body: JSON.stringify({ senha }) });
     const dados = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível excluir a conta.");
     fecharMeusDados();

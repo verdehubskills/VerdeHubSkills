@@ -994,12 +994,6 @@
             <input id="lgpd-senha" type="password" autocomplete="current-password" />
             <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('lgpd-senha', this)">👁</button>
           </div>
-          <button type="button" class="btn-outline-sm" style="margin-top:10px" onclick="solicitarCodigoExclusaoConta()">Enviar código por e-mail</button>
-          <label for="lgpd-codigo" style="margin-top:10px">Código de verificação (6 dígitos)</label>
-          <input id="lgpd-codigo" type="text" inputmode="numeric" autocomplete="one-time-code"
-            pattern="[0-9]{6}" maxlength="6" required />
-          <p id="lgpd-codigo-info" class="muted-sm hidden" style="margin:6px 0 0"></p>
-          <p id="lgpd-codigo-demo" class="muted-sm hidden" style="margin:6px 0 0;color:#d97706"></p>
           <button type="submit" class="btn-primary-full" style="margin-top:12px;background:#b91c1c">Excluir minha conta</button>
         </form>
       </div>
@@ -1055,7 +1049,7 @@
         <input id="cadastro-nome" type="text" autocomplete="name" placeholder="Seu nome" required />
 
         <label for="cadastro-email" style="margin-top:10px">E-mail</label>
-        <input id="cadastro-email" type="email" autocomplete="email" placeholder="voce@exemplo.com" required oninput="limparCodigoCadastro()" />
+        <input id="cadastro-email" type="email" autocomplete="email" placeholder="voce@exemplo.com" required />
 
         <label for="cadastro-cpf" style="margin-top:10px">CPF</label>
         <input id="cadastro-cpf" type="text" inputmode="numeric" autocomplete="off"
@@ -1068,15 +1062,6 @@
         <div class="campo-senha">
           <input id="cadastro-senha" type="password" autocomplete="new-password" minlength="8" placeholder="••••••••" required />
           <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('cadastro-senha', this)">👁</button>
-        </div>
-
-        <div id="cadastro-verificacao" class="hidden" style="margin-top:12px">
-          <label for="cadastro-codigo-email">Código enviado para seu e-mail (6 dígitos)</label>
-          <input id="cadastro-codigo-email" type="text" inputmode="numeric" autocomplete="one-time-code"
-            pattern="[0-9]{6}" maxlength="6" disabled required />
-          <p id="cadastro-codigo-info" class="muted-sm hidden" style="margin:6px 0 0"></p>
-          <p id="cadastro-codigo-demo" class="muted-sm hidden" style="margin:6px 0 0;color:#d97706"></p>
-          <button type="button" class="btn-outline-sm" style="margin-top:8px" onclick="solicitarCodigoCadastro()">Reenviar código</button>
         </div>
 
         <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-weight:500">
@@ -1097,7 +1082,7 @@
 
         <p id="cadastro-erro" class="muted-sm hidden" style="color:#f87171;margin-top:8px;font-weight:600"></p>
 
-        <button id="cadastro-submit" type="submit" class="btn-primary-full" style="margin-top:14px">Enviar código e continuar</button>
+        <button id="cadastro-submit" type="submit" class="btn-primary-full" style="margin-top:14px">Criar conta de talento</button>
       </form>
 
       <p class="muted-sm" style="margin-top:12px">
@@ -1129,13 +1114,6 @@
           <input id="senha-nova" type="password" autocomplete="new-password" minlength="8" required />
           <button type="button" class="btn-olho" aria-label="Mostrar a senha" title="Mostrar a senha" onclick="alternarSenha('senha-nova', this)">👁</button>
         </div>
-
-        <button type="button" class="btn-outline-sm" style="margin-top:12px" onclick="solicitarCodigoTrocaSenha()">Enviar código por e-mail</button>
-        <label for="senha-codigo" style="margin-top:10px">Código de verificação (6 dígitos)</label>
-        <input id="senha-codigo" type="text" inputmode="numeric" autocomplete="one-time-code"
-          pattern="[0-9]{6}" maxlength="6" required />
-        <p id="senha-codigo-info" class="muted-sm hidden" style="margin:6px 0 0"></p>
-        <p id="senha-codigo-demo" class="muted-sm hidden" style="margin:6px 0 0;color:#d97706"></p>
 
         <p id="senha-erro" class="muted-sm hidden" style="color:#f87171;margin-top:8px;font-weight:600"></p>
 

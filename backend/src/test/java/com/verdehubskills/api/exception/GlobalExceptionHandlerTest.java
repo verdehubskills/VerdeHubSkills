@@ -33,15 +33,6 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void emailCodeRateLimitReturnsTooManyRequests() {
-        var response = new GlobalExceptionHandler().handleEmailCodeRateLimit(
-                new com.verdehubskills.api.exception.EmailCodeRateLimitException("Aguarde e tente novamente."));
-
-        assertEquals(HttpStatus.TOO_MANY_REQUESTS, response.getStatusCode());
-        assertEquals(429, response.getBody().get("status"));
-    }
-
-    @Test
     void genericErrorDoesNotExposeInternalExceptionMessage() {
         var response = new GlobalExceptionHandler().handleGenericException(
                 new IllegalStateException("database password must not be exposed"));

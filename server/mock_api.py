@@ -17,8 +17,6 @@ import urllib.parse
 import re
 import unicodedata
 import os
-import secrets
-import time
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import auth_mock
@@ -32,11 +30,6 @@ VAGAS = DATA["vagas"]
 ENTREVISTAS = list(DATA.get("entrevistas", []))
 # Próximo código anônimo para talento que se cadastra pelo site (nunca o nome).
 PROXIMO_CODIGO = [max((t["id"] for t in TALENTOS), default=0) + 1]
-CODIGOS_EMAIL = {}
-SOLICITACOES_CODIGO_EMAIL = {}
-ULTIMA_SOLICITACAO_CODIGO_EMAIL = {}
-MOSTRAR_CODIGO_DEMO = os.environ.get("VERDEHUB_MOCK_SHOW_CODES", "").lower() == "true"
-
 # XP e competência comprovada (ADR 0005): o XP só sobe por entrega APROVADA.
 # Guarda só o que muda em relação ao seed, por talento_id.
 PERFIS = {}        # talento_id -> {"xp": int, "competencias": [...], "trilhas": [ids], "curriculo": {}}
@@ -52,48 +45,6 @@ AGENDAMENTOS = {}   # (talento_id, vaga_id) -> data/hora ISO da entrevista marca
 
 def entrevista_solicitada(talento_id, vaga_id):
     return bool(SOLICITACOES.get((talento_id, vaga_id)))
-
-
-def solicitar_codigo_email(email, user_id, finalidade):
-    destinatario = str(email or "").strip().lower()
-    agora = time.time()
-    solicitacoes = [quando for quando in SOLICITACOES_CODIGO_EMAIL.get(destinatario, [])
-                    if agora - quando < 3600]
-    if agora - ULTIMA_SOLICITACAO_CODIGO_EMAIL.get((destinatario, finalidade), 0) < 60:
-        return {"erro": "Aguarde 60 segundos antes de solicitar outro código."}, 429
-    if len(solicitacoes) >= 5:
-        return {"erro": "Limite de códigos por e-mail atingido. Tente novamente mais tarde."}, 429
-
-    codigo = f"{secrets.randbelow(1_000_000):06d}"
-    CODIGOS_EMAIL[(destinatario, finalidade)] = {
-        "hash": auth_mock.bcrypt_hash(codigo),
-        "user_id": user_id,
-        "expira": agora + 600,
-        "tentativas": 0,
-        "consumido": False
-    }
-    solicitacoes.append(agora)
-    SOLICITACOES_CODIGO_EMAIL[destinatario] = solicitacoes
-    ULTIMA_SOLICITACAO_CODIGO_EMAIL[(destinatario, finalidade)] = agora
-    resposta = {"mensagem": "Se o e-mail puder receber o código, você receberá uma mensagem válida por 10 minutos."}
-    if MOSTRAR_CODIGO_DEMO:
-        resposta["codigoDemo"] = codigo
-    return resposta, 200
-
-
-def consumir_codigo_email(email, user_id, finalidade, codigo):
-    destinatario = str(email or "").strip().lower()
-    registro = CODIGOS_EMAIL.get((destinatario, finalidade))
-    if (not registro or registro["consumido"] or registro["expira"] <= time.time()
-            or registro["user_id"] != user_id or registro["tentativas"] >= 5):
-        return False
-    if not auth_mock.senha_confere(str(codigo or ""), registro["hash"]):
-        registro["tentativas"] += 1
-        if registro["tentativas"] >= 5:
-            registro["consumido"] = True
-        return False
-    registro["consumido"] = True
-    return True
 
 
 def agendamento_de(talento_id, vaga_id):
@@ -736,8 +687,6 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"erro": "A conta de administrador não pode ser excluída por aqui."}, 403)
             if not auth_mock.senha_confere(body.get("senha") or "", usuario["senha_hash"]):
                 return self._send_json({"erro": "Senha incorreta. A exclusão não foi feita."}, 400)
-            if not consumir_codigo_email(usuario["email"], usuario["id"], "ACCOUNT_DELETION", body.get("codigo")):
-                return self._send_json({"erro": "Código de e-mail inválido ou expirado."}, 400)
             # Eliminação (LGPD art. 18, VI): anonimiza o talento e apaga o login.
             tid = usuario.get("talento_id")
             if tid:
@@ -1182,25 +1131,6 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
         body = json.loads(self.rfile.read(length) or b"{}")
         parsed = urllib.parse.urlparse(self.path)
 
-        if self.path == "/api/auth/cadastro/codigo":
-            email = str(body.get("email") or "").strip().lower()
-            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-                return self._send_json({"erro": "Informe um e-mail válido."}, 400)
-            resposta, status = solicitar_codigo_email(email, None, "REGISTRATION")
-            return self._send_json(resposta, status)
-
-        if self.path in ("/api/auth/trocar-senha/codigo", "/api/auth/excluir-conta/codigo"):
-            if self.path == "/api/auth/excluir-conta/codigo" and self._exigir_troca_de_senha(self.path):
-                return
-            papeis = [auth_mock.PAPEL_TALENTO, auth_mock.PAPEL_RECRUTADOR]
-            quem = self._exigir(papeis)
-            if not quem:
-                return
-            usuario = auth_mock.usuario_por_id(quem["usuarioId"])
-            finalidade = "PASSWORD_CHANGE" if self.path.endswith("/trocar-senha/codigo") else "ACCOUNT_DELETION"
-            resposta, status = solicitar_codigo_email(usuario["email"], usuario["id"], finalidade)
-            return self._send_json(resposta, status)
-
         if self.path == "/api/auth/login":
             identificador = str(body.get("identificador") or body.get("email") or body.get("cpf") or "").strip()
             usuario = auth_mock.usuario_por_email(identificador) if "@" in identificador \
@@ -1218,9 +1148,6 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             return self._send_json(resp)
 
         if self.path == "/api/auth/cadastro":
-            email = str(body.get("email") or "").strip().lower()
-            if not consumir_codigo_email(email, None, "REGISTRATION", body.get("codigoEmail")):
-                return self._send_json({"erro": "Código de e-mail inválido ou expirado. Solicite outro código."}, 400)
             usuario, erro = auth_mock.cadastrar_talento(body, PROXIMO_CODIGO)
             if erro:
                 return self._send_json(erro[1], erro[0])
@@ -1255,8 +1182,6 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"erro": "A nova senha precisa ter pelo menos 8 caracteres."}, 400)
             if auth_mock.senha_confere(body["novaSenha"], usuario["senha_hash"]):
                 return self._send_json({"erro": "A nova senha precisa ser diferente da atual."}, 400)
-            if not consumir_codigo_email(usuario["email"], usuario["id"], "PASSWORD_CHANGE", body.get("codigo")):
-                return self._send_json({"erro": "Código de e-mail inválido ou expirado. Solicite outro código."}, 400)
             usuario["senha_hash"] = auth_mock.bcrypt_hash(body["novaSenha"])
             usuario["trocar_senha"] = False
             return self._send_json(auth_mock.resposta_login(usuario))
@@ -1603,6 +1528,5 @@ if __name__ == "__main__":
     print(" Login (demo):        admin@verdehubskills.com.br/admin123")
     print("                      talento@verdehubskills.com.br/talento123")
     print("                      recrutador@nexotecnologia.com.br/recrutador123")
-    print(" Mock local de e-mail: " + ("códigos de teste visíveis na tela" if MOSTRAR_CODIGO_DEMO else "configure VERDEHUB_MOCK_SHOW_CODES=true para testes"))
     print("====================================================")
     server.serve_forever()

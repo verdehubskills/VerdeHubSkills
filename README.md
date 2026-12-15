@@ -12,15 +12,7 @@ Canoas e Esteio (RS) são apenas a origem dos dados de demonstração, não o li
 testar.bat
 ```
 
-Isso abre `http://localhost:8081` com o front completo (o `testar.bat` define a porta 8081; rodando o mock diretamente, a porta padrão é 8080) e uma API de demonstração em Python (só biblioteca padrão). O mock é limitado a `127.0.0.1` e exibe um código de teste local para os fluxos de e-mail. Não precisa de Maven, Java ou PostgreSQL.
-
-Para iniciar o mock manualmente no PowerShell:
-
-```powershell
-$env:VERDEHUB_MOCK_SHOW_CODES="true"; python server\mock_api.py
-```
-
-No Render, configure `RESEND_API_KEY` e `EMAIL_FROM` com uma chave e um remetente verificado no Resend. A API Java nunca retorna códigos de verificação em suas respostas ou logs.
+Isso abre `http://localhost:8081` com o front completo (o `testar.bat` define a porta 8081; rodando o mock diretamente, a porta padrão é 8080) e uma API de demonstração em Python (só biblioteca padrão), limitada a `127.0.0.1`. Não precisa de Maven, Java ou PostgreSQL.
 
 Fluxo para testar: Início → Arena de Desafios (enviar uma entrega) → Vagas → Ranking (triagem às cegas, top 3: #087 95,5%, #042 86,7%, #115 86,5%) → Solicitar entrevista (desbloqueia o nome) → Entrevistas (Kanban).
 
@@ -28,7 +20,7 @@ Fluxo para testar: Início → Arena de Desafios (enviar uma entrega) → Vagas 
 
 1. Instale JDK 17+, Maven e PostgreSQL; crie um banco vazio chamado `verdehubskills`.
 2. Defina `DB_PASSWORD` e `JWT_SECRET` (mínimo 32 caracteres). O perfil local `demo` cria o schema e carrega o seed de demonstração na primeira subida; não rode `database/seed.sql` manualmente.
-3. Para testar os códigos por e-mail no back Java, configure `RESEND_API_KEY` e `EMAIL_FROM` com um remetente verificado no Resend; sem eles, os pedidos respondem `503`. Em `backend/`, rode `mvn spring-boot:run`. Para pré-validação Gemini, configure também `GEMINI_API_KEY`.
+3. Em `backend/`, rode `mvn spring-boot:run`. Para pré-validação Gemini, configure também `GEMINI_API_KEY`.
 4. Abra `http://localhost:8080`; `GET /actuator/health` deve responder `{"status":"UP"}`.
 
 Ver o passo a passo completo em `TESTAR.md`.

@@ -32,28 +32,6 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.cadastrarTalento(req));
     }
 
-    @PostMapping("/cadastro/codigo")
-    public ResponseEntity<Map<String, String>> solicitarCodigoCadastro(
-            @Valid @RequestBody CodigoEmailRequestDTO req) {
-        authService.solicitarCodigoCadastro(req.email());
-        return ResponseEntity.ok(Map.of("mensagem",
-                "Se o e-mail puder receber o código, você receberá uma mensagem válida por 10 minutos."));
-    }
-
-    @PostMapping("/trocar-senha/codigo")
-    public ResponseEntity<Map<String, String>> solicitarCodigoTrocaSenha(
-            @AuthenticationPrincipal UsuarioAutenticado quem) {
-        authService.solicitarCodigoTrocaSenha(quem);
-        return ResponseEntity.ok(Map.of("mensagem", "Se o e-mail puder receber o código, você receberá uma mensagem válida por 10 minutos."));
-    }
-
-    @PostMapping("/excluir-conta/codigo")
-    public ResponseEntity<Map<String, String>> solicitarCodigoExclusaoConta(
-            @AuthenticationPrincipal UsuarioAutenticado quem) {
-        authService.solicitarCodigoExclusaoConta(quem);
-        return ResponseEntity.ok(Map.of("mensagem", "Se o e-mail puder receber o código, você receberá uma mensagem válida por 10 minutos."));
-    }
-
     @PostMapping("/trocar-senha")
     public ResponseEntity<LoginResponseDTO> trocarSenha(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                         @Valid @RequestBody TrocarSenhaRequestDTO req) {
