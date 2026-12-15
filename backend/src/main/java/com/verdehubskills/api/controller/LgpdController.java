@@ -62,6 +62,6 @@ public class LgpdController {
     @DeleteMapping("/conta")
     public ResponseEntity<Map<String, Object>> excluirConta(@AuthenticationPrincipal UsuarioAutenticado quem,
                                                             @RequestBody com.verdehubskills.api.dto.ExclusaoContaDTO body) {
-        return ResponseEntity.ok(lgpdService.excluirConta(quem, body.senha()));
+        return ResponseEntity.ok(lgpdService.excluirConta(quem, body));
     }
 }

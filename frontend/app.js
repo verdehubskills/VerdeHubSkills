@@ -580,6 +580,7 @@ let apiOnline = false;
 let modoDemonstracao = false;
 
 let sessaoAtual = null;
+let emailCadastroCodigo = "";
 
 function tokenAtual() {
   return sessaoAtual && sessaoAtual.token ? sessaoAtual.token : null;
@@ -616,15 +617,27 @@ async function entrarComConta(identificador, senha) {
   return dados;
 }
 
-async function cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing) {
+async function cadastrarTalentoNoServidor(nome, email, codigoEmail, cpf, senha, municipio, aceiteTermos, aceiteMarketing) {
   const resp = await fetch(API + "/api/auth/cadastro", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing })
+    body: JSON.stringify({ nome, email, codigoEmail, cpf, senha, municipio, aceiteTermos, aceiteMarketing })
   });
   const dados = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível criar a conta.");
   return dados;
+}
+
+function mostrarCodigoDemo(elementId, dados) {
+  const aviso = document.getElementById(elementId);
+  if (!aviso) return;
+  if (dados && dados.codigoDemo) {
+    aviso.textContent = `Código de teste local: ${dados.codigoDemo}`;
+    aviso.classList.remove("hidden");
+  } else {
+    aviso.textContent = "";
+    aviso.classList.add("hidden");
+  }
 }
 
 function abrirSessaoComResposta(dados) {
@@ -845,8 +858,6 @@ function primeiroNome(completo) {
 
 function aplicarEstadoSessaoNaUI() {
   const role = sessaoAtual ? sessaoAtual.role : null;
-  const btnTrocarSenha = document.getElementById("btn-trocar-senha");
-  if (btnTrocarSenha) btnTrocarSenha.classList.toggle("hidden", !["talento", "recrutador"].includes(role));
 
   document.querySelectorAll("#nav-principal button[data-role]").forEach((btn) => {
     const btnRole = btn.dataset.role;
@@ -957,6 +968,7 @@ async function processarLogin(event) {
 
 function abrirModalCadastro() {
   fecharModalLogin();
+  limparCodigoCadastro();
   const modal = document.getElementById("cadastro-modal");
   const erro = document.getElementById("cadastro-erro");
   if (erro) erro.classList.add("hidden");
@@ -964,8 +976,73 @@ function abrirModalCadastro() {
 }
 
 function fecharModalCadastro() {
+  limparCodigoCadastro();
   const modal = document.getElementById("cadastro-modal");
   if (modal) modal.classList.add("hidden");
+}
+
+function limparCodigoCadastro() {
+  emailCadastroCodigo = "";
+  const container = document.getElementById("cadastro-verificacao");
+  const codigo = document.getElementById("cadastro-codigo-email");
+  const botao = document.getElementById("cadastro-submit");
+  const aviso = document.getElementById("cadastro-codigo-info");
+  if (container) container.classList.add("hidden");
+  if (codigo) {
+    codigo.value = "";
+    codigo.disabled = true;
+  }
+  if (botao) botao.textContent = "Enviar código e continuar";
+  if (aviso) {
+    aviso.textContent = "";
+    aviso.classList.add("hidden");
+  }
+}
+
+async function solicitarCodigoCadastro() {
+  const email = (document.getElementById("cadastro-email")?.value || "").trim().toLowerCase();
+  const erro = document.getElementById("cadastro-erro");
+  if (!email) {
+    if (erro) {
+      erro.textContent = "Informe seu e-mail antes de solicitar o código.";
+      erro.classList.remove("hidden");
+    }
+    return false;
+  }
+  try {
+    const resp = await fetch(API + "/api/auth/cadastro/codigo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível enviar o código.");
+    emailCadastroCodigo = email;
+    const container = document.getElementById("cadastro-verificacao");
+    const codigo = document.getElementById("cadastro-codigo-email");
+    const botao = document.getElementById("cadastro-submit");
+    const aviso = document.getElementById("cadastro-codigo-info");
+    if (container) container.classList.remove("hidden");
+    if (codigo) {
+      codigo.value = "";
+      codigo.disabled = false;
+      codigo.focus();
+    }
+    if (botao) botao.textContent = "Criar conta de talento";
+    mostrarCodigoDemo("cadastro-codigo-demo", dados);
+    if (aviso) {
+      aviso.textContent = dados.mensagem || "Se o e-mail puder receber o código, você receberá uma mensagem válida por 10 minutos.";
+      aviso.classList.remove("hidden");
+    }
+    if (erro) erro.classList.add("hidden");
+    return true;
+  } catch (e) {
+    if (erro) {
+      erro.textContent = e.message || "Não foi possível enviar o código.";
+      erro.classList.remove("hidden");
+    }
+    return false;
+  }
 }
 
 function validarCPF(valor) {
@@ -1016,7 +1093,13 @@ async function processarCadastro(event) {
   }
 
   try {
-    const dados = await cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, aceiteTermos, aceiteMarketing);
+    if (emailCadastroCodigo !== email) {
+      await solicitarCodigoCadastro();
+      return;
+    }
+    const codigoEmail = (document.getElementById("cadastro-codigo-email")?.value || "").trim();
+    if (!/^\d{6}$/.test(codigoEmail)) return mostrarErro("Informe o código de 6 dígitos enviado por e-mail.");
+    const dados = await cadastrarTalentoNoServidor(nome, email, codigoEmail, cpf, senha, municipio, aceiteTermos, aceiteMarketing);
     fecharModalCadastro();
     abrirSessaoComResposta(dados);
     mostrarToast("Conta de talento criada. Você já pode acessar trilhas, desafios e vagas.");
@@ -1042,10 +1125,16 @@ function abrirModalTrocarSenha() {
     : "Informe sua senha atual e escolha uma nova senha.";
   if (labelAtual) labelAtual.textContent = obrigatoria ? "Senha temporária" : "Senha atual";
   if (cancelar) cancelar.classList.toggle("hidden", obrigatoria);
-  ["senha-atual", "senha-nova"].forEach((id) => {
+  ["senha-atual", "senha-nova", "senha-codigo"].forEach((id) => {
     const campo = document.getElementById(id);
     if (campo) campo.value = "";
   });
+  const codigoInfo = document.getElementById("senha-codigo-info");
+  if (codigoInfo) {
+    codigoInfo.textContent = "";
+    codigoInfo.classList.add("hidden");
+  }
+  mostrarCodigoDemo("senha-codigo-demo", null);
   if (modal) modal.classList.remove("hidden");
 }
 
@@ -1055,10 +1144,32 @@ function fecharModalTrocarSenha() {
   if (modal) modal.classList.add("hidden");
 }
 
+async function solicitarCodigoTrocaSenha() {
+  const info = document.getElementById("senha-codigo-info");
+  try {
+    const resp = await apiFetch("/api/auth/trocar-senha/codigo", { method: "POST" });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível enviar o código.");
+    if (info) {
+      info.textContent = dados.mensagem || "Se o e-mail puder receber o código, enviaremos uma mensagem válida por 10 minutos.";
+      info.classList.remove("hidden");
+    }
+    const codigo = document.getElementById("senha-codigo");
+    if (codigo) codigo.value = "";
+    mostrarCodigoDemo("senha-codigo-demo", dados);
+  } catch (e) {
+    if (info) {
+      info.textContent = e.message === "401" ? "Sua sessão expirou. Entre novamente." : (e.message || "Não foi possível enviar o código.");
+      info.classList.remove("hidden");
+    }
+  }
+}
+
 async function processarTrocaSenha(event) {
   event.preventDefault();
   const atual = (document.getElementById("senha-atual")?.value || "").trim();
   const nova = (document.getElementById("senha-nova")?.value || "").trim();
+  const codigo = (document.getElementById("senha-codigo")?.value || "").trim();
   const erro = document.getElementById("senha-erro");
   const mostrarErro = (msg) => {
     if (erro) {
@@ -1067,10 +1178,11 @@ async function processarTrocaSenha(event) {
     }
   };
   if (nova.length < 8) return mostrarErro("A nova senha precisa ter pelo menos 8 caracteres.");
+  if (!/^\d{6}$/.test(codigo)) return mostrarErro("Informe o código de 6 dígitos enviado por e-mail.");
   try {
     const resp = await apiFetch("/api/auth/trocar-senha", {
       method: "POST",
-      body: JSON.stringify({ senhaAtual: atual, novaSenha: nova })
+      body: JSON.stringify({ senhaAtual: atual, novaSenha: nova, codigo })
     });
     const dados = await resp.json().catch(() => ({}));
     if (!resp.ok) return mostrarErro(dados.erro || dados.message || "Não foi possível trocar a senha.");
@@ -1252,7 +1364,7 @@ async function carregarMinhasEntregas() {
       }
     });
     await carregarPerfilDoTalentoLogado();
-    renderTrilhas();
+    renderTudo();
   } catch (_) {}
 }
 
@@ -1587,18 +1699,85 @@ function atualizarFunilRecrutador(ranqueados = obterRankingOrdenado().length) {
   if (total) total.textContent = String(entrevistasSolicitadas);
 }
 
+const EIXOS_COMPETENCIA = [
+  { label: "Análise de Dados / Automação", competencias: ["Análise de Dados", "Automação"] },
+  { label: "Eficiência Energética / Solar", competencias: ["Eficiência Energética", "Energia Solar"] },
+  { label: "Organização", competencias: ["Organização"] },
+  { label: "Resolução de Problemas", competencias: ["Resolução de Problemas"] },
+  { label: "Comunicação", competencias: ["Comunicação"] }
+];
+
+const COMPETENCIA_POR_TRILHA = {
+  1: "Análise de Dados",
+  2: "Eficiência Energética",
+  3: "Comunicação",
+  4: "Energia Solar",
+  5: "Automação",
+  6: "Análise de Dados",
+  7: "Automação",
+  8: "Organização",
+  9: "Organização",
+  10: "Comunicação",
+  11: "Energia Solar",
+  12: "Resolução de Problemas",
+  13: "Organização",
+  14: "Comunicação"
+};
+
+function normalizarCompetencia(valor) {
+  return String(valor || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+
+function dadosMapaCompetencias(talento) {
+  const pontuacoes = EIXOS_COMPETENCIA.map(() => []);
+  const competencias = (talento.competencias || []).filter((c) => c.validada !== false);
+  const competenciasDiretas = new Set();
+  const adicionar = (nome, valor) => {
+    const nomeNormalizado = normalizarCompetencia(nome);
+    const eixo = EIXOS_COMPETENCIA.findIndex((item) =>
+      item.competencias.some((competencia) => normalizarCompetencia(competencia) === nomeNormalizado));
+    if (valor === null || valor === undefined || valor === "") return;
+    const proficiencia = Number(valor);
+    if (eixo >= 0 && Number.isFinite(proficiencia)) {
+      pontuacoes[eixo].push(Math.min(100, Math.max(0, proficiencia)));
+      competenciasDiretas.add(nomeNormalizado);
+    }
+  };
+
+  competencias.forEach((c) => adicionar(c.nome || c.nomeCompetencia, c.proficiencia));
+
+  if (sessaoAtual && sessaoAtual.role === "talento" && talento.codigo === sessaoAtual.codigo) {
+    submissoesHistorico
+      .filter((submissao) => submissao.codigo === talento.codigo
+        && normalizarCompetencia(submissao.status) === "aprovado")
+      .forEach((submissao) => {
+        const desafioId = Number(submissao.desafioId);
+        const desafio = DATA.desafios.find((item) => Number(item.id) === desafioId);
+        const trilhaId = Number(submissao.trilhaId || desafio?.trilhaId);
+        const trilha = DATA.trilhas.find((item) => Number(item.id) === trilhaId);
+        const competencia = trilha?.competencia || COMPETENCIA_POR_TRILHA[trilhaId];
+        const area = normalizarCompetencia(trilha?.area);
+        const competenciaDaArea = competencias.find((item) =>
+          [item.categoria, item.nome].some((nome) => normalizarCompetencia(nome) === area));
+        if (competencia && competenciaDaArea
+          && !competenciasDiretas.has(normalizarCompetencia(competencia))) {
+          adicionar(competencia, competenciaDaArea.proficiencia);
+        }
+      });
+  }
+
+  return EIXOS_COMPETENCIA.map((eixo, indice) => ({
+    label: eixo.label,
+    valor: pontuacoes[indice].length
+      ? pontuacoes[indice].reduce((soma, valor) => soma + valor, 0) / pontuacoes[indice].length
+      : null
+  }));
+}
+
 function radarSVG(talento, holo = false) {
-  const competencias = new Map();
-  (talento.competencias || []).filter((c) => c.validada !== false && c.nome).forEach((c) => {
-    competencias.set(c.nome, c);
-  });
-  const dados = [...competencias.values()].slice(0, 5);
-  const labels = dados.length
-    ? dados.map((c) => c.nome)
-    : ["Análise de Dados / Automação", "Eficiência Energética / Solar", "Organização", "Resolução de Problemas", "Comunicação"];
-  const valores = dados.length ? dados.map((c) => Number(c.proficiencia) || 0) : [0, 0, 0, 0, 0];
-  while (labels.length < 5) labels.push("");
-  while (valores.length < 5) valores.push(0);
+  const dados = dadosMapaCompetencias(talento);
+  const labels = dados.map((item) => item.label);
+  const valores = dados.map((item) => item.valor || 0);
 
   const cx = 150;
   const cy = 122;
@@ -1708,34 +1887,20 @@ function renderTudo() {
 
   const scoresEl = document.getElementById("scores-categorias");
   if (scoresEl) {
-    const categorias = new Map();
-    (ativo.competencias || []).filter((c) => c.validada !== false).forEach((c) => {
-      const nome = String(c.categoria || c.nome || "Competência");
-      const grupo = categorias.get(nome) || { soma: 0, quantidade: 0 };
-      grupo.soma += Number(c.proficiencia) || 0;
-      grupo.quantidade += 1;
-      categorias.set(nome, grupo);
-    });
-    if (!categorias.size) {
-      scoresEl.innerHTML = '<div class="mini-score-card"><small>Sem competências validadas</small><strong>0 <small>/100</small></strong></div>';
-    } else {
-      scoresEl.innerHTML = [...categorias.entries()]
-      .map(([nome, grupo]) => {
-        const nota = Math.round(grupo.soma / grupo.quantidade);
-        return `<div class="mini-score-card"><small>${escaparHtml(nome)}</small><strong>${nota} <small>/100</small></strong></div>`;
-      })
+    scoresEl.innerHTML = dadosMapaCompetencias(ativo)
+      .map(({ label, valor }) => `<div class="mini-score-card"><small>${escaparHtml(label)}</small><strong>${valor === null ? "—" : Number(valor.toFixed(1))} <small>/100</small></strong></div>`)
       .join("");
-    }
   }
 
   const compBars = document.getElementById("comp-bars");
   if (compBars) {
-    const comps = ativo.competencias || [];
-    compBars.innerHTML = comps.length
-      ? comps
-          .map((c) => `<div class="bar-row"><span>${c.nome}</span><div class="progress-track"><div class="progress-fill" style="width:${c.proficiencia}%"></div></div><strong>${c.proficiencia}%</strong></div>`)
-          .join("")
-      : '<p class="muted-sm">Nenhuma competência validada ainda. Faça uma trilha e entregue o micro-desafio: a competência entra aqui depois da validação.</p>';
+    compBars.innerHTML = dadosMapaCompetencias(ativo)
+      .map(({ label, valor }) => {
+        const largura = valor === null ? 0 : Math.min(100, Math.max(0, valor));
+        const nota = valor === null ? "Sem evidência" : `${Number(valor.toFixed(1))}%`;
+        return `<div class="bar-row"><span>${escaparHtml(label)}</span><div class="progress-track"><div class="progress-fill" style="width:${largura}%"></div></div><strong>${nota}</strong></div>`;
+      })
+      .join("");
   }
 
   popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
@@ -3562,6 +3727,7 @@ async function abrirMeusDados() {
         </div>`;
       })
       .join("");
+    const ehAdmin = String(d.papel || "").toUpperCase() === "ADMIN";
     corpo.innerHTML = `
       <div class="drawer-box" style="padding:12px;margin-bottom:12px">
         <strong>${escaparHtml(d.nome || d.email)}</strong><br>
@@ -3597,16 +3763,18 @@ async function abrirMeusDados() {
           <button class="btn-outline-sm" style="margin-top:10px" onclick="fecharModalLgpd(); abrirCurriculo()">Corrigir meus dados</button>
         </div>`;
       })()}
-      <h4 style="margin:12px 0 8px">Segurança da conta</h4>
-      <div class="drawer-box" style="padding:12px;margin-bottom:12px">
-        <div class="card-top-row">
-          <div>
-            <strong>Senha de acesso</strong><br>
-            <span class="muted-sm">Alterar a senha mantém sua conta protegida.</span>
+      ${ehAdmin ? "" : `
+        <h4 style="margin:12px 0 8px">Segurança da conta</h4>
+        <div class="drawer-box" style="padding:12px;margin-bottom:12px">
+          <div class="card-top-row">
+            <div>
+              <strong>Senha de acesso</strong><br>
+              <span class="muted-sm">Alterar a senha mantém sua conta protegida.</span>
+            </div>
+            <button class="btn-outline-sm" onclick="fecharModalLgpd(); abrirModalTrocarSenha()">Alterar senha</button>
           </div>
-          <button class="btn-outline-sm" onclick="fecharModalLgpd(); abrirModalTrocarSenha()">Alterar senha</button>
         </div>
-      </div>
+      `}
       <h4 style="margin:4px 0 8px">Consentimentos</h4>
       ${cons || '<div class="drawer-box" style="padding:10px;margin-bottom:8px"><span class="muted-sm">Você aceitou os Termos de Uso e a Política de Privacidade ao criar a conta.</span></div>'}
       ${consentimentoMarketing ? "" : `<div class="drawer-box" style="padding:10px;margin-bottom:8px">
@@ -3621,14 +3789,16 @@ async function abrirMeusDados() {
           </div>
         </div>
       </div>`}
-      <h4 style="margin:16px 0 8px">Seus direitos</h4>
-      <p class="muted-sm" style="margin:0 0 10px">
-        Você pode acessar, corrigir (pelo currículo) e eliminar os seus dados a qualquer momento.
-        O aceite dos Termos de Uso e da Política de Privacidade é condição para ter conta: ele não é
-        revogável — se não quiser mais, exclua a conta (o registro do aceite fica como prova legal).
-        O ranking é feito sem nome, foto, gênero ou CEP: o nome só aparece ao recrutador quando a entrevista é marcada.
-      </p>
-      <button class="btn-outline-sm" style="border-color:#b91c1c;color:#b91c1c" onclick="abrirExclusaoConta()">Excluir minha conta e meus dados</button>
+      ${ehAdmin ? "" : `
+        <h4 style="margin:16px 0 8px">Seus direitos</h4>
+        <p class="muted-sm" style="margin:0 0 10px">
+          Você pode acessar, corrigir (pelo currículo) e eliminar os seus dados a qualquer momento.
+          O aceite dos Termos de Uso e da Política de Privacidade é condição para ter conta: ele não é
+          revogável — se não quiser mais, exclua a conta (o registro do aceite fica como prova legal).
+          O ranking é feito sem nome, foto, gênero ou CEP: o nome só aparece ao recrutador quando a entrevista é marcada.
+        </p>
+        <button class="btn-outline-sm" style="border-color:#b91c1c;color:#b91c1c" onclick="abrirExclusaoConta()">Excluir minha conta e meus dados</button>
+      `}
       <p class="muted-sm" style="margin-top:10px">Encarregado de dados (DPO): dpo@verdehubskills.com.br</p>
     `;
   } catch (e) {
@@ -3695,18 +3865,51 @@ async function revogarConsentimento(finalidade) {
 
 function abrirExclusaoConta() {
   const caixa = document.getElementById("lgpd-exclusao");
+  const codigo = document.getElementById("lgpd-codigo");
+  const info = document.getElementById("lgpd-codigo-info");
+  if (codigo) codigo.value = "";
+  if (info) {
+    info.textContent = "";
+    info.classList.add("hidden");
+  }
+  mostrarCodigoDemo("lgpd-codigo-demo", null);
   if (caixa) caixa.classList.remove("hidden");
+}
+
+async function solicitarCodigoExclusaoConta() {
+  const info = document.getElementById("lgpd-codigo-info");
+  try {
+    const resp = await apiFetch("/api/auth/excluir-conta/codigo", { method: "POST" });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível enviar o código.");
+    if (info) {
+      info.textContent = dados.mensagem || "Se o e-mail puder receber o código, enviaremos uma mensagem válida por 10 minutos.";
+      info.classList.remove("hidden");
+    }
+    const codigo = document.getElementById("lgpd-codigo");
+    if (codigo) codigo.value = "";
+    mostrarCodigoDemo("lgpd-codigo-demo", dados);
+  } catch (e) {
+    if (info) {
+      info.textContent = e.message === "401" ? "Sua sessão expirou. Entre novamente." : (e.message || "Não foi possível enviar o código.");
+      info.classList.remove("hidden");
+    }
+  }
 }
 
 async function confirmarExclusaoConta(event) {
   event.preventDefault();
   const senha = (document.getElementById("lgpd-senha")?.value || "").trim();
-  if (!senha) return;
+  const codigo = (document.getElementById("lgpd-codigo")?.value || "").trim();
+  if (!senha) return mostrarToast("Digite sua senha para confirmar.");
+  if (!/^\d{6}$/.test(codigo)) return mostrarToast("Informe o código de 6 dígitos enviado por e-mail.");
   try {
-    await apiFetch("/api/lgpd/conta", { method: "DELETE", body: JSON.stringify({ senha }) });
+    const resp = await apiFetch("/api/lgpd/conta", { method: "DELETE", body: JSON.stringify({ senha, codigo }) });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.message || dados.erro || "Não foi possível excluir a conta.");
     fecharMeusDados();
     fazerLogout();
-    mostrarToast("Conta excluída: seus dados pessoais foram anonimizados.");
+    mostrarToast(dados.mensagem || "Conta excluída: seus dados pessoais foram anonimizados.");
   } catch (e) {
     mostrarToast(e.message || "Não foi possível excluir a conta.");
   }

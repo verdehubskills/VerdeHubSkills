@@ -3,6 +3,7 @@ package com.verdehubskills.api.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import com.verdehubskills.api.util.CpfUtils;
 
@@ -14,6 +15,8 @@ import com.verdehubskills.api.util.CpfUtils;
 public record CadastroTalentoRequestDTO(
         @NotBlank @Size(max = 150) String nome,
         @NotBlank @Email @Size(max = 150) String email,
+        @NotBlank @Pattern(regexp = "\\d{6}", message = "Informe o código de 6 dígitos enviado por e-mail.")
+        String codigoEmail,
         @NotBlank @Size(max = 14) String cpf,
         @NotBlank @Size(min = 8, max = 72) String senha,
         @NotBlank @Size(max = 100) String municipio,

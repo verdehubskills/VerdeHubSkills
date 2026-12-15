@@ -1,8 +1,8 @@
-"""Teste de fumaça da API (mock ou Java): cobre login, papéis, LGPD, entregas e ranking.
+"""Teste de fumaça da API mock local: cobre login, papéis, LGPD, entregas e ranking.
 
 Uso:
-    python server/smoke_test.py            # usa http://127.0.0.1:8080
-    python server/smoke_test.py 8081       # outra porta
+    testar.bat
+    python server/smoke_test.py 8081       # mock local com VERDEHUB_MOCK_SHOW_CODES=true
 
 Sai com código 1 se alguma verificação falhar — serve para rodar antes de apresentar.
 """
@@ -41,16 +41,23 @@ s,d = req("POST","/api/submissoes",{"desafioId":101,"urlEntrega":"https://exampl
 s,d = req("GET","/api/vagas",token=R); ok(s==200 and any(v.get("id")==10 and v.get("recrutadorId")==1 for v in d),
    "catálogo preserva o recrutador dono da vaga seedada")
 s,d = req("GET","/api/trilhas",token=R); ok(s==200 and isinstance(d,list) and len(d)>0,"catálogo de trilhas autenticado")
-s,d = req("POST","/api/auth/cadastro",{"nome":"Banca Teste","email":"banca@ex.com","cpf":"529.982.247-25",
+s,codigo_cadastro = req("POST","/api/auth/cadastro/codigo",{"email":"banca@ex.com"})
+CODIGO_CADASTRO = codigo_cadastro.get("codigoDemo")
+ok(s==200 and bool(CODIGO_CADASTRO),"mock envia código de verificação para cadastro")
+s,d = req("POST","/api/auth/cadastro",{"nome":"Banca Teste","email":"banca@ex.com","codigoEmail":CODIGO_CADASTRO,"cpf":"529.982.247-25",
     "senha":"senha12345","municipio":"Porto Alegre","aceiteTermos":True,"aceiteMarketing":False}); T=d.get("accessToken",""); ok(s==201,"cadastro talento com CPF")
 ok(d.get("papel")=="TALENTO","cadastro grava TALENTO")
 s,d = req("POST","/api/auth/login",{"email":"banca@ex.com","senha":"senha12345"}); ok(s==200,"login talento por e-mail")
 s,d = req("POST","/api/auth/login",{"cpf":"529.982.247-25","senha":"senha12345"}); ok(s==200,"login talento por CPF")
-s,d = req("POST","/api/auth/cadastro",{"nome":"Hack","email":"hack@ex.com","cpf":"11144477735",
+s,codigo_hack = req("POST","/api/auth/cadastro/codigo",{"email":"hack@ex.com"})
+CODIGO_HACK = codigo_hack.get("codigoDemo")
+s,d = req("POST","/api/auth/cadastro",{"nome":"Hack","email":"hack@ex.com","codigoEmail":CODIGO_HACK,"cpf":"11144477735",
     "senha":"senha12345","municipio":"X","aceiteTermos":True,"papel":"ADMIN"}); ok(d.get("papel")=="TALENTO","cliente nao escolhe papel")
-s,d = req("POST","/api/auth/cadastro",{"nome":"CPF inválido","email":"cpf-invalido@ex.com","cpf":"111.111.111-11",
+s,codigo_cpf_invalido = req("POST","/api/auth/cadastro/codigo",{"email":"cpf-invalido@ex.com"})
+s,d = req("POST","/api/auth/cadastro",{"nome":"CPF inválido","email":"cpf-invalido@ex.com","codigoEmail":codigo_cpf_invalido.get("codigoDemo"),"cpf":"111.111.111-11",
     "senha":"senha12345","municipio":"X","aceiteTermos":True}); ok(s==400,"cadastro rejeita CPF inválido")
-s,d = req("POST","/api/auth/cadastro",{"nome":"CPF duplicado","email":"cpf-duplicado@ex.com","cpf":"52998224725",
+s,codigo_cpf_duplicado = req("POST","/api/auth/cadastro/codigo",{"email":"cpf-duplicado@ex.com"})
+s,d = req("POST","/api/auth/cadastro",{"nome":"CPF duplicado","email":"cpf-duplicado@ex.com","codigoEmail":codigo_cpf_duplicado.get("codigoDemo"),"cpf":"52998224725",
     "senha":"senha12345","municipio":"X","aceiteTermos":True}); ok(s==409,"cadastro rejeita CPF duplicado")
 s,d = req("GET","/api/moderacao/perfis",token=R); ok(s==403,"recrutador nao modera")
 s,d = req("PATCH","/api/lgpd/perfil",{"nome":"Hack"},token=A); ok(s==403,"admin nao edita perfil de talento")
@@ -136,10 +143,13 @@ s,d = req("POST","/api/auth/login",{"email":"maria@solaris.com.br","senha":temp}
 TN = d.get("accessToken","")
 ok(s==200 and d.get("trocarSenha") is True,"login com senha temporaria pede troca")
 s,d = req("GET","/api/vagas",token=TN); ok(s==403,"senha temporaria fecha as outras rotas")
-s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":"senha-temporaria-incorreta","novaSenha":"NovaSenha123"},token=TN)
+s,codigo_temp = req("POST","/api/auth/trocar-senha/codigo",token=TN)
+CODIGO_TEMP = codigo_temp.get("codigoDemo")
+ok(s==200 and bool(CODIGO_TEMP),"recrutador temporário solicita código de troca")
+s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":"senha-temporaria-incorreta","novaSenha":"NovaSenha123","codigo":CODIGO_TEMP},token=TN)
 ok(s==400 and "Senha atual incorreta" in d.get("message",d.get("erro","")),"senha temporária incorreta não é tratada como sessão expirada")
 s,d = req("GET","/api/auth/eu",token=TN); ok(s==200 and d.get("trocarSenha") is True,"token temporário permanece válido após erro de senha")
-s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":temp,"novaSenha":"NovaSenha123"},token=TN)
+s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":temp,"novaSenha":"NovaSenha123","codigo":CODIGO_TEMP},token=TN)
 ok(s==200 and d.get("trocarSenha") is False,"troca de senha libera o acesso")
 s,d = req("GET","/api/vagas",token=d.get("accessToken")); ok(s==200,"novo token acessa painel após troca")
 s,d = req("POST","/api/auth/login",{"email":"maria@solaris.com.br","senha":"NovaSenha123"}); TN=d.get("accessToken",""); ok(s==200,"login com a senha nova")
@@ -156,10 +166,19 @@ ok(s==200 and any(c.get("vagaId")==VN and c.get("codigo") for c in d),
    "recrutador novo recebe a candidatura da própria vaga")
 s,d = req("GET",f"/api/candidaturas/vaga?vaga={VID}",token=TN)
 ok(s==403,"recrutador novo não acessa candidatura de vaga de outro dono")
-s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":"senha12345","novaSenha":"TalentoNova123"},token=T)
+s,codigo_talento = req("POST","/api/auth/trocar-senha/codigo",token=T)
+CODIGO_TALENTO = codigo_talento.get("codigoDemo")
+ok(s==200 and bool(CODIGO_TALENTO),"talento solicita código para trocar senha")
+s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":"senha12345","novaSenha":"TalentoNova123","codigo":CODIGO_TALENTO},token=T)
 ok(s==200 and d.get("papel")=="TALENTO","talento troca a própria senha")
 s,d = req("POST","/api/auth/login",{"email":"banca@ex.com","senha":"TalentoNova123"})
 ok(s==200 and d.get("papel")=="TALENTO","talento entra com a nova senha")
+s,d = req("POST","/api/auth/excluir-conta/codigo",token=A); ok(s==403,"admin não solicita código para excluir conta")
+s,codigo_exclusao = req("POST","/api/auth/excluir-conta/codigo",token=T)
+CODIGO_EXCLUSAO = codigo_exclusao.get("codigoDemo")
+ok(s==200 and bool(CODIGO_EXCLUSAO),"talento solicita código de exclusão")
+s,d = req("DELETE","/api/lgpd/conta",{"senha":"TalentoNova123","codigo":CODIGO_EXCLUSAO},token=T)
+ok(s==200 and d.get("sucesso") is True,"exclusão exige senha e código de e-mail")
 
 print("")
 print("FALHAS:", falhas if falhas else "nenhuma")

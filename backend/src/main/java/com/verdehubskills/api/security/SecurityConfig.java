@@ -70,7 +70,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/estatisticas").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/vagas", "/api/trilhas", "/api/desafios").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro",
+                        "/api/auth/cadastro/codigo").permitAll()
                 // administração: só ADMIN
                 .requestMatchers("/api/admin/**", "/api/moderacao/**").hasRole("ADMIN")
                 .requestMatchers("/api/validacao/**").hasAnyRole("TALENTO", "RECRUTADOR", "ADMIN")

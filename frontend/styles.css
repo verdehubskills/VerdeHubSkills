@@ -1482,11 +1482,17 @@ html[data-theme="light"] .link-green {
   }
 }
 
-.mini-3-grid {
+.mini-5-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-top: 8px;
+}
+
+@media (max-width: 900px) and (min-width: 601px) {
+  .mini-5-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .mini-score-card {
@@ -2206,7 +2212,7 @@ tr.top-row td {
 @media (max-width: 600px) {
   .kpi-4-grid,
   .desafios-grid-2,
-  .mini-3-grid {
+  .mini-5-grid {
     grid-template-columns: 1fr;
   }
 

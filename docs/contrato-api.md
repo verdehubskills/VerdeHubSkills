@@ -20,13 +20,21 @@ Resposta 200:
 ```
 Primeiro teste de integração. Se não responder UP, o back não está no ar.
 
-### 1.1. `POST /api/auth/cadastro` — criar conta de talento
-Cadastro público cria sempre o papel `TALENTO`. O campo `cpf` é obrigatório, aceita
+### 1.1. `POST /api/auth/cadastro/codigo` — verificar e-mail do cadastro
+Público. Recebe `{"email":"..."}` e envia um código de 6 dígitos válido por 10 minutos.
+O endpoint responde com a mesma mensagem genérica para não revelar se o e-mail já tem conta.
+Reenvio limitado a 1 por minuto por finalidade e 5 por hora por endereço. A API Java nunca
+retorna o código. Somente o mock local, restrito a `127.0.0.1` e iniciado com
+`VERDEHUB_MOCK_SHOW_CODES=true`, retorna `codigoDemo` para facilitar testes.
+
+### 1.2. `POST /api/auth/cadastro` — criar conta de talento
+Cadastro público cria sempre o papel `TALENTO`. Exige `codigoEmail` válido, enviado para o
+mesmo e-mail do cadastro. O campo `cpf` é obrigatório, aceita
 11 dígitos ou a máscara `000.000.000-00`, valida os dígitos verificadores e deve ser
 único. Responde `201` com token de acesso; CPF inválido retorna `400` e CPF/e-mail
 duplicado retorna `409`.
 
-### 1.2. `POST /api/auth/login` — entrar
+### 1.3. `POST /api/auth/login` — entrar
 Aceita `identificador` com e-mail ou CPF. Para compatibilidade, os campos `email` e
 `cpf` também são aceitos como identificador. Senha ou identificador inválido retorna
 `401`.
@@ -140,17 +148,36 @@ Requer papel `RECRUTADOR` ou `ADMIN`; o recrutador só consulta candidatura de v
 ### 8.1. Revisão de entregas
 `GET /api/validacao/submissoes` e `POST /api/validacao/submissoes/{id}/aprovar` ou `/reprovar` exigem `RECRUTADOR` ou `ADMIN`. O recrutador só revisa entregas de talentos que se candidataram a uma vaga própria; o servidor repete essa checagem em cada ação. Aprovar credita o XP do desafio e registra a competência; o progresso da trilha é derivado das entregas aprovadas. Reprovar não credita XP e permite nova entrega.
 
-### 8.2. `POST /api/auth/trocar-senha`
-Requer autenticação e recebe `senhaAtual` e `novaSenha` (mínimo de 8 caracteres). Disponível para contas de talento e recrutador; senha temporária continua bloqueando as demais rotas até ser trocada.
+### 8.2. Códigos de segurança por e-mail
+`POST /api/auth/trocar-senha/codigo` e `POST /api/auth/excluir-conta/codigo` exigem autenticação
+de `TALENTO` ou `RECRUTADOR` e enviam um código ao e-mail da conta. ADMIN não usa esses fluxos.
+Os códigos expiram em 10 minutos, são de uso único, armazenados como hash e limitados a 5
+tentativas; reenvios têm limite de 1 por minuto e 5 por hora por endereço. Códigos expirados são
+removidos periodicamente.
+
+### 8.3. `POST /api/auth/trocar-senha`
+Requer autenticação e recebe `senhaAtual`, `novaSenha` (mínimo de 8 caracteres) e `codigo`.
+Disponível para contas de talento e recrutador; senha temporária continua bloqueando as demais
+rotas até ser trocada, mas permite solicitar o código e concluir a troca.
+
+### 8.4. `DELETE /api/lgpd/conta`
+Requer autenticação de talento ou recrutador e recebe `senha` e `codigo` de exclusão enviados
+ao e-mail da conta. ADMIN não pode excluir a conta por esse fluxo.
+
+### 8.5. Configuração do Resend
+Configure `RESEND_API_KEY` e `EMAIL_FROM` como variáveis de ambiente no Render. `EMAIL_FROM`
+deve ser um remetente/domínio verificado no Resend. A aplicação não tem chave ou remetente
+fallback; sem configuração, os pedidos de código respondem com `503`.
 
 ### 9. `POST /api/admin/recrutadores` — criar recrutador
 Somente `ADMIN`. `cnpj` é obrigatório e aceita 14 dígitos numéricos, com ou sem máscara `00.000.000/0000-00`. Sequências repetidas e dígitos verificadores inválidos retornam `400`.
 
-## Banco de dados — 9 tabelas
+## Banco de dados — estruturas principais
 
 `talentos`, `competencias`, `talento_competencias`, `trilhas`, `desafios`, `vagas`, `vagas_competencias`, `submissoes`, `solicitacoes_entrevista`.
 
 - `talentos`: id, codigo, nome, municipio, xp, nivel
+- `email_verification_codes`: e-mail destinatário, finalidade, hash do código, validade, tentativas e consumo.
 - `competencias`: id, nome, categoria (Tecnica / Verde / Socio-emocional)
 - `talento_competencias`: talento_id, competencia_id, proficiencia (0-100), validada (boolean)
 - `trilhas`: id, titulo, area

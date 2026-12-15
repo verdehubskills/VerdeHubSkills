@@ -46,6 +46,7 @@ public class AuthService {
     private final RecrutadorRepository recrutadorRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final EmailVerificationService emailVerificationService;
     private final ConsentimentoService consentimentoService;
     private final TalentoTrilhaRepository talentoTrilhaRepository;
     private final TalentoCompetenciaRepository talentoCompetenciaRepository;
@@ -57,6 +58,7 @@ public class AuthService {
                        RecrutadorRepository recrutadorRepository,
                        PasswordEncoder passwordEncoder,
                        TokenService tokenService,
+                       EmailVerificationService emailVerificationService,
                        ConsentimentoService consentimentoService,
                        TalentoTrilhaRepository talentoTrilhaRepository,
                        TalentoCompetenciaRepository talentoCompetenciaRepository,
@@ -67,6 +69,7 @@ public class AuthService {
         this.recrutadorRepository = recrutadorRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
+        this.emailVerificationService = emailVerificationService;
         this.consentimentoService = consentimentoService;
         this.talentoTrilhaRepository = talentoTrilhaRepository;
         this.talentoCompetenciaRepository = talentoCompetenciaRepository;
@@ -105,6 +108,20 @@ public class AuthService {
 
     // ------------------------------------------------------------- cadastro
 
+    public void solicitarCodigoCadastro(String email) {
+        emailVerificationService.enviarCodigo(normalizar(email), null, EmailCodePurpose.REGISTRATION);
+    }
+
+    public void solicitarCodigoTrocaSenha(UsuarioAutenticado quem) {
+        Usuario usuario = usuarioParaCodigo(quem);
+        emailVerificationService.enviarCodigo(usuario.getEmail(), usuario.getId(), EmailCodePurpose.PASSWORD_CHANGE);
+    }
+
+    public void solicitarCodigoExclusaoConta(UsuarioAutenticado quem) {
+        Usuario usuario = usuarioParaCodigo(quem);
+        emailVerificationService.enviarCodigo(usuario.getEmail(), usuario.getId(), EmailCodePurpose.ACCOUNT_DELETION);
+    }
+
     /**
      * Cadastro público: talento entra na hora. O corpo não tem campo de papel; se o cliente
      * mandar "role"/"papel" no JSON, é simplesmente ignorado pelo mapeamento.
@@ -121,6 +138,9 @@ public class AuthService {
         }
         if (usuarioRepository.existsByCpf(cpf)) {
             throw new IllegalStateException("Este CPF já está cadastrado. Faça login.");
+        }
+        if (!emailVerificationService.consumirCodigo(email, null, EmailCodePurpose.REGISTRATION, req.codigoEmail())) {
+            throw new IllegalArgumentException("Código de e-mail inválido ou expirado. Solicite outro código.");
         }
 
         Talento talento = new Talento();
@@ -261,13 +281,16 @@ public class AuthService {
 
     @Transactional
     public LoginResponseDTO trocarSenha(UsuarioAutenticado quem, TrocarSenhaRequestDTO req) {
-        Usuario usuario = usuarioRepository.findById(quem.usuarioId())
-                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+        Usuario usuario = usuarioParaCodigo(quem);
         if (!passwordEncoder.matches(req.senhaAtual(), usuario.getSenhaHash())) {
             throw new IllegalArgumentException("Senha atual incorreta.");
         }
         if (passwordEncoder.matches(req.novaSenha(), usuario.getSenhaHash())) {
             throw new IllegalArgumentException("A nova senha precisa ser diferente da atual.");
+        }
+        if (!emailVerificationService.consumirCodigo(
+                usuario.getEmail(), usuario.getId(), EmailCodePurpose.PASSWORD_CHANGE, req.codigo())) {
+            throw new IllegalArgumentException("Código de e-mail inválido ou expirado. Solicite outro código.");
         }
         usuario.setSenhaHash(passwordEncoder.encode(req.novaSenha()));
         usuario.setTrocarSenha(Boolean.FALSE);
@@ -295,6 +318,15 @@ public class AuthService {
         if (quem == null || !quem.isAdmin()) {
             throw new AcessoNegadoException("Apenas o administrador da plataforma pode fazer esta ação.");
         }
+    }
+
+    private Usuario usuarioParaCodigo(UsuarioAutenticado quem) {
+        if (quem == null || quem.isAdmin()
+                || !(quem.isTalento() || quem.isRecrutador())) {
+            throw new AcessoNegadoException("Esta verificação está disponível apenas para talentos e recrutadores.");
+        }
+        return usuarioRepository.findById(quem.usuarioId())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
     }
 
     private LoginResponseDTO montarResposta(Usuario usuario) {
