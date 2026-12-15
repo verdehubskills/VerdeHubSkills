@@ -1263,13 +1263,49 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
             quem = self._exigir([auth_mock.PAPEL_RECRUTADOR])
             if not quem:
                 return
-            titulo = (body.get("titulo") or "").strip()
-            municipio = (body.get("municipio") or "").strip()
-            modalidade = (body.get("modalidade") or "").strip().lower()
-            if not titulo or not municipio:
-                return self._send_json({"erro": "Informe o título e o município da vaga."}, 400)
+            titulo_bruto = body.get("titulo")
+            municipio_bruto = body.get("municipio")
+            modalidade_bruta = body.get("modalidade")
+            descricao_bruta = body.get("descricao")
+            titulo = titulo_bruto.strip() if isinstance(titulo_bruto, str) else ""
+            municipio = municipio_bruto.strip() if isinstance(municipio_bruto, str) else ""
+            modalidade = modalidade_bruta.strip().lower() if isinstance(modalidade_bruta, str) else ""
+            descricao = descricao_bruta.strip() if isinstance(descricao_bruta, str) else ""
+            competencias_recebidas = body.get("competenciasExigidas")
+            if not titulo or not municipio or not descricao or not isinstance(competencias_recebidas, list):
+                return self._send_json({"erro": "Informe título, município, descrição e competências exigidas."}, 400)
+            if len(titulo) > 150 or len(municipio) > 100 or len(descricao) > 3000 or not competencias_recebidas:
+                return self._send_json({"erro": "Os dados da vaga estão incompletos ou excedem os limites permitidos."}, 400)
+            limites_opcionais = {"faixaSalarial": 100, "tipoContrato": 100, "jornada": 100, "beneficios": 2000}
+            for campo, limite in limites_opcionais.items():
+                valor = body.get(campo)
+                if valor is not None and (not isinstance(valor, str) or len(valor) > limite):
+                    return self._send_json({"erro": "Um campo opcional da vaga excede o limite permitido."}, 400)
             if modalidade not in ("presencial", "híbrido", "hibrido", "remoto"):
                 return self._send_json({"erro": "Modalidade inválida."}, 400)
+            competencias = []
+            nomes_competencias = set()
+            for item in competencias_recebidas:
+                if not isinstance(item, dict):
+                    return self._send_json({"erro": "Competência inválida."}, 400)
+                nome_bruto = item.get("nome")
+                nome = nome_bruto.strip() if isinstance(nome_bruto, str) else ""
+                peso = item.get("peso")
+                if not nome or len(nome) > 100 or type(peso) is not int or not 1 <= peso <= 100:
+                    return self._send_json({"erro": "Cada competência precisa de nome e peso entre 1 e 100."}, 400)
+                chave = nome.casefold()
+                if chave in nomes_competencias:
+                    return self._send_json({"erro": "Não repita competências exigidas na mesma vaga."}, 400)
+                nomes_competencias.add(chave)
+                competencias.append({"nome": nome, "peso": peso})
+            prazo = body.get("prazoCandidatura")
+            if prazo:
+                if not isinstance(prazo, str):
+                    return self._send_json({"erro": "Prazo de candidatura inválido."}, 400)
+                try:
+                    datetime.date.fromisoformat(prazo)
+                except (TypeError, ValueError):
+                    return self._send_json({"erro": "Prazo de candidatura inválido."}, 400)
             usuario = auth_mock.usuario_por_id(quem["usuarioId"]) or {}
             empresa = usuario.get("nome_exibicao") or "Empresa"
             vaga = {
@@ -1277,6 +1313,13 @@ class VerdeHubHandler(SimpleHTTPRequestHandler):
                 "titulo": titulo, "empresa": empresa, "municipio": municipio,
                 "modalidade": "híbrido" if modalidade == "hibrido" else modalidade,
                 "status": "ativa",
+                "descricao": descricao,
+                "competenciasExigidas": competencias,
+                "faixaSalarial": (body.get("faixaSalarial") or "").strip() or None,
+                "tipoContrato": (body.get("tipoContrato") or "").strip() or None,
+                "jornada": (body.get("jornada") or "").strip() or None,
+                "beneficios": (body.get("beneficios") or "").strip() or None,
+                "prazoCandidatura": prazo,
             }
             VAGAS.append(vaga)
             vaga["recrutadorId"] = quem.get("recrutadorId")

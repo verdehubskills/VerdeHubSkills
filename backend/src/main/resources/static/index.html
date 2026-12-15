@@ -76,6 +76,7 @@
           </div>
           <span class="online-pulse" title="Sessão ativa"></span>
           <button class="btn-outline-sm btn-header" onclick="abrirMeusDados()" title="Seus dados, consentimentos e exclusão (LGPD)">Meus dados</button>
+          <button class="btn-outline-sm btn-header hidden" id="btn-trocar-senha" onclick="abrirModalTrocarSenha()">Trocar senha</button>
           <button class="btn-outline-sm btn-header" onclick="fazerLogout()">Sair</button>
         </div>
       </div>
@@ -665,7 +666,7 @@
           <div class="card-top-row">
             <div>
               <h3>Entregas esperando aprovação</h3>
-              <p class="muted-sm">Revise o resumo e a entrega. Recrutadores só veem entregas de talentos candidatos às próprias vagas; aprovar credita XP e competência.</p>
+              <p class="muted-sm">Revise e aprove entregas de desafios de talentos candidatos às suas vagas. A aprovação credita XP e competência; o progresso da trilha é atualizado a partir dos desafios aprovados.</p>
             </div>
             <button class="btn-outline-sm" onclick="carregarFilaEntregas()">Atualizar</button>
           </div>
@@ -688,8 +689,6 @@
           <p class="muted-sm">A vaga será publicada pela empresa vinculada à sua conta e ficará disponível para candidatura.</p>
           <label for="nv-titulo">Título da vaga *</label>
           <input id="nv-titulo" placeholder="Ex.: Técnico em Eficiência Energética & Solar" />
-          <label for="nv-empresa">Empresa</label>
-          <input id="nv-empresa" placeholder="Ex.: Nexo Tecnologia & Sustentabilidade" />
           <label for="nv-cidade">Cidade</label>
           <input id="nv-cidade" placeholder="Ex.: Porto Alegre" />
           <label for="nv-modal">Modalidade</label>
@@ -698,6 +697,27 @@
             <option value="presencial">Presencial</option>
             <option value="remoto">Remoto</option>
           </select>
+          <label for="nv-descricao">Descrição e responsabilidades *</label>
+          <textarea id="nv-descricao" rows="4" maxlength="3000" placeholder="Descreva as atividades e responsabilidades reais da vaga."></textarea>
+          <label>Competências exigidas e pesos (1 a 100) *</label>
+          <div id="nv-competencias">
+            <div class="nova-competencia-row" style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+              <input class="nv-competencia-nome" maxlength="100" aria-label="Nome da competência" placeholder="Ex.: Análise de dados" />
+              <input class="nv-competencia-peso" type="number" min="1" max="100" value="50" aria-label="Peso da competência" style="max-width:100px" />
+              <button type="button" class="btn-outline-sm" onclick="this.parentElement.remove()">Remover</button>
+            </div>
+          </div>
+          <button type="button" class="btn-outline-sm" onclick="adicionarCompetenciaVaga()">+ Adicionar competência</button>
+          <label for="nv-salario">Faixa salarial (opcional)</label>
+          <input id="nv-salario" maxlength="100" placeholder="Ex.: R$ 3.000 a R$ 4.000" />
+          <label for="nv-contrato">Tipo de contrato (opcional)</label>
+          <input id="nv-contrato" maxlength="100" placeholder="Ex.: CLT, PJ, estágio" />
+          <label for="nv-jornada">Jornada (opcional)</label>
+          <input id="nv-jornada" maxlength="100" placeholder="Ex.: 40 horas semanais" />
+          <label for="nv-beneficios">Benefícios (opcional)</label>
+          <textarea id="nv-beneficios" rows="3" maxlength="2000" placeholder="Informe os benefícios oferecidos pela empresa."></textarea>
+          <label for="nv-prazo">Prazo para candidatura (opcional)</label>
+          <input id="nv-prazo" type="date" />
           <div style="margin-top:16px">
             <button class="btn-primary-sm" onclick="publicarVaga()">Publicar vaga</button>
           </div>

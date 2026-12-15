@@ -77,9 +77,21 @@ ok(s==200 and all(minha_candidatura.get(campo) for campo in
    "minhas candidaturas mostram vaga e local")
 s,d = req("GET","/api/candidaturas/vaga?vaga=10",token=R); ok(s==200,"triagem da vaga (recrutador)")
 s,d = req("GET","/api/candidaturas/vaga?vaga=10",token=T); ok(s==403,"talento nao ve triagem")
-s,vaga = req("POST","/api/vagas",{"titulo":"Vaga de teste de revisão","municipio":"Porto Alegre","modalidade":"remoto"},token=R)
+s,_ = req("POST","/api/vagas",{"titulo":"Vaga sem detalhes","municipio":"Canoas","modalidade":"remoto"},token=R)
+ok(s==400,"publicação de vaga exige descrição e competências")
+s,vaga = req("POST","/api/vagas",{"titulo":"Vaga de teste de revisão","municipio":"Porto Alegre","modalidade":"remoto",
+    "descricao":"Responsabilidades do teste de revisão.","competenciasExigidas":[{"nome":"Análise de dados","peso":70}],
+    "faixaSalarial":"R$ 3.000 a R$ 4.000","tipoContrato":"CLT","jornada":"40 horas semanais",
+    "beneficios":"Vale-refeição","prazoCandidatura":"2027-01-31"},token=R)
 VID = vaga.get("id")
-ok(s==201 and VID is not None,"recrutador publica vaga persistida")
+ok(s==201 and VID is not None and vaga.get("descricao") and
+   vaga.get("competenciasExigidas")==[{"nome":"Análise de dados","peso":70}] and vaga.get("faixaSalarial")=="R$ 3.000 a R$ 4.000",
+   "recrutador publica vaga com detalhes persistidos")
+s,vagas_publicas = req("GET","/api/vagas")
+vaga_publica = next((v for v in vagas_publicas if v.get("id")==VID),{}) if isinstance(vagas_publicas,list) else {}
+ok(s==200 and vaga_publica.get("descricao")==vaga.get("descricao") and
+   vaga_publica.get("competenciasExigidas")==vaga.get("competenciasExigidas"),
+   "catálogo público devolve detalhes da vaga")
 s,d = req("POST","/api/candidaturas",{"vagaId":VID},token=T); ok(s in (200,201),"talento se candidata à vaga do recrutador")
 s,d = req("GET",f"/api/candidaturas/vaga?vaga={VID}",token=R)
 ok(s==200 and any(c.get("vagaId")==VID and c.get("codigo") for c in d),"recrutador recebe a candidatura da propria vaga")
@@ -93,6 +105,9 @@ ok(s==403,"talento não consulta detalhes de terceiros")
 s,entrega = req("POST","/api/submissoes",{"desafioId":103,"urlEntrega":"https://example.com/entrega-aprovar","resumo":"Evidência para aprovação."},token=T)
 SID = entrega.get("submissaoId")
 ok(s in (200,201) and SID is not None,"talento envia desafio com resumo")
+s,detalhes_com_entrega = req("GET",f"/api/candidaturas/detalhes?vagaId={VID}&talentoId={talento_candidato.get('talentoId')}",token=R)
+entrega_no_detalhe = next((x for x in detalhes_com_entrega.get("desafios",[]) if x.get("id")==SID),{}) if isinstance(detalhes_com_entrega,dict) else {}
+ok(s==200 and entrega_no_detalhe.get("status")=="PENDENTE","detalhe anônimo inclui entrega pendente com ID para revisão")
 s,fila = req("GET","/api/validacao/submissoes",token=R)
 item = next((x for x in fila if x.get("id")==SID),{}) if isinstance(fila,list) else {}
 ok(s==200 and item.get("resumo")=="Evidência para aprovação." and item.get("url")=="https://example.com/entrega-aprovar"
@@ -131,7 +146,8 @@ s,d = req("POST","/api/auth/login",{"email":"maria@solaris.com.br","senha":"Nova
 s,d = req("GET","/api/candidaturas/vaga?vaga=10",token=TN); ok(s==403,"novo recrutador não acessa candidaturas de outro dono")
 s,d = req("GET","/api/validacao/submissoes",token=TN)
 ok(s==200 and all(x.get("id") not in (SID,RID) for x in d),"outro recrutador não vê entregas fora do escopo")
-s,vaga_nova = req("POST","/api/vagas",{"titulo":"Vaga do recrutador novo","municipio":"Canoas","modalidade":"remoto"},token=TN)
+s,vaga_nova = req("POST","/api/vagas",{"titulo":"Vaga do recrutador novo","municipio":"Canoas","modalidade":"remoto",
+    "descricao":"Responsabilidades da nova vaga.","competenciasExigidas":[{"nome":"Eficiência energética","peso":60}]},token=TN)
 VN = vaga_nova.get("id")
 ok(s==201 and VN is not None,"recrutador novo publica vaga vinculada à própria conta")
 s,d = req("POST","/api/candidaturas",{"vagaId":VN},token=T); ok(s in (200,201),"talento se candidata à vaga do recrutador novo")
@@ -140,6 +156,10 @@ ok(s==200 and any(c.get("vagaId")==VN and c.get("codigo") for c in d),
    "recrutador novo recebe a candidatura da própria vaga")
 s,d = req("GET",f"/api/candidaturas/vaga?vaga={VID}",token=TN)
 ok(s==403,"recrutador novo não acessa candidatura de vaga de outro dono")
+s,d = req("POST","/api/auth/trocar-senha",{"senhaAtual":"senha12345","novaSenha":"TalentoNova123"},token=T)
+ok(s==200 and d.get("papel")=="TALENTO","talento troca a própria senha")
+s,d = req("POST","/api/auth/login",{"email":"banca@ex.com","senha":"TalentoNova123"})
+ok(s==200 and d.get("papel")=="TALENTO","talento entra com a nova senha")
 
 print("")
 print("FALHAS:", falhas if falhas else "nenhuma")

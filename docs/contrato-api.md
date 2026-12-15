@@ -78,11 +78,25 @@ Público, somente vagas ativas.
 Resposta 200:
 ```json
 [
-  {"id": 10, "titulo": "Técnico em Eficiência Energética & Solar", "empresa": "Nexo Tecnologia & Sustentabilidade", "municipio": "Canoas", "modalidade": "híbrido", "status": "ativa"},
-  {"id": 11, "titulo": "Assistente de Dados & Sustentabilidade", "empresa": "Raiz Circular", "municipio": "Esteio", "modalidade": "presencial", "status": "ativa"}
+  {
+    "id": 10,
+    "titulo": "Técnico em Eficiência Energética & Solar",
+    "empresa": "Nexo Tecnologia & Sustentabilidade",
+    "municipio": "Canoas",
+    "modalidade": "híbrido",
+    "status": "ATIVA",
+    "descricao": "Descrição e responsabilidades cadastradas pela empresa.",
+    "competenciasExigidas": [{"nome": "Eficiência energética", "peso": 50}],
+    "faixaSalarial": null,
+    "tipoContrato": null,
+    "jornada": null,
+    "beneficios": null,
+    "prazoCandidatura": null
+  }
 ]
 ```
-Só devolve vagas com `status = "ativa"`.
+Só devolve vagas ativas.
+O cadastro de vaga requer título, município, modalidade, descrição e ao menos uma competência exigida com peso entre 1 e 100. Faixa salarial, tipo de contrato, jornada, benefícios e prazo são opcionais. `POST /api/vagas` exige papel `RECRUTADOR`; a empresa vem da conta autenticada. Os pesos descrevem os requisitos e não alteram o Skill Match, que permanece a média das proficiências validadas.
 
 ### 5.1 `POST /api/submissoes` — enviar entrega de desafio
 Requer token de papel `TALENTO`. O `talentoId` é sempre obtido do token; o servidor ignora qualquer id de talento enviado pelo cliente. Sem autenticação responde `401`; outros papéis recebem `403`.
@@ -122,6 +136,12 @@ após essa solicitação.
 
 ### 8. `GET /api/candidaturas/detalhes?vagaId={id}&talentoId={id}`
 Requer papel `RECRUTADOR` ou `ADMIN`; o recrutador só consulta candidatura de vaga própria. Resposta inclui competências validadas e faltantes para a vaga, trilhas iniciadas/concluídas, XP, entregas e pré-validação de IA. Antes da entrevista não inclui nome, foto, gênero, e-mail, telefone, CEP ou endereço. Uma candidatura inexistente retorna `404`.
+
+### 8.1. Revisão de entregas
+`GET /api/validacao/submissoes` e `POST /api/validacao/submissoes/{id}/aprovar` ou `/reprovar` exigem `RECRUTADOR` ou `ADMIN`. O recrutador só revisa entregas de talentos que se candidataram a uma vaga própria; o servidor repete essa checagem em cada ação. Aprovar credita o XP do desafio e registra a competência; o progresso da trilha é derivado das entregas aprovadas. Reprovar não credita XP e permite nova entrega.
+
+### 8.2. `POST /api/auth/trocar-senha`
+Requer autenticação e recebe `senhaAtual` e `novaSenha` (mínimo de 8 caracteres). Disponível para contas de talento e recrutador; senha temporária continua bloqueando as demais rotas até ser trocada.
 
 ### 9. `POST /api/admin/recrutadores` — criar recrutador
 Somente `ADMIN`. `cnpj` é obrigatório e aceita 14 dígitos numéricos, com ou sem máscara `00.000.000/0000-00`. Sequências repetidas e dígitos verificadores inválidos retornam `400`.

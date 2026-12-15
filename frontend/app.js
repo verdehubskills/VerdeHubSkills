@@ -828,6 +828,7 @@ function carregarSessaoSalva() {
     navegar("talento");
   } else if (sessaoAtual && sessaoAtual.role === "recrutador") {
     navegar("recrutador");
+    atualizarSeletorVagasRanking();
     carregarRankingDaApi().then(() => renderRanking());
     carregarCandidaturasRecebidas();
   } else if (sessaoAtual && sessaoAtual.role === "admin") {
@@ -844,6 +845,8 @@ function primeiroNome(completo) {
 
 function aplicarEstadoSessaoNaUI() {
   const role = sessaoAtual ? sessaoAtual.role : null;
+  const btnTrocarSenha = document.getElementById("btn-trocar-senha");
+  if (btnTrocarSenha) btnTrocarSenha.classList.toggle("hidden", !["talento", "recrutador"].includes(role));
 
   document.querySelectorAll("#nav-principal button[data-role]").forEach((btn) => {
     const btnRole = btn.dataset.role;
@@ -1328,9 +1331,12 @@ async function inicializar() {
       : "● API indisponível · nenhum dado carregado";
   }
 
-  renderTudo();
+  if (apiOnline) {
+    await carregarCatalogoApi();
+  } else {
+    renderTudo();
+  }
   carregarSessaoSalva();
-  carregarRankingDaApi();
   carregarEstatisticas();
   carregarMinhasCandidaturas();
   carregarCandidaturasRecebidas();
@@ -2183,7 +2189,8 @@ function renderVagas() {
   const modal = document.getElementById("filtro-modal")?.value || "";
 
   const filtradas = DATA.vagas.filter((v) => {
-    const matchTexto = !busca || `${v.titulo} ${v.empresa}`.toLowerCase().includes(busca);
+    const competencias = (v.competenciasExigidas || []).map((c) => c.nome).join(" ");
+    const matchTexto = !busca || `${v.titulo} ${v.empresa} ${competencias}`.toLowerCase().includes(busca);
     const matchCidade = !cidade || v.municipio.toLowerCase().includes(cidade.toLowerCase());
     const matchModal = !modal || v.modalidade.toLowerCase() === modal.toLowerCase();
     return matchTexto && matchCidade && matchModal;
@@ -2201,27 +2208,24 @@ function renderVagas() {
   container.innerHTML = filtradas.length
     ? filtradas
         .map((v, idx) => {
-          const det = VAGA_DETALHE[v.id] || {
-            descricao: "Oportunidade aberta com triagem inicial às cegas por competências.",
-            tags: ["Competências Validadas", "ESG"]
-          };
+          const det = detalhesDaVaga(v);
           const pct = perfilTalento ? aderenciaVaga(perfilTalento, v) : null;
           const jaCandidatou = (MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id);
           return `
             <div class="surface-card${jaCandidatou ? " vaga-candidatada" : ""}">
               <div class="card-top-row">
-                <span class="muted-sm"><strong>${v.empresa}</strong></span>
+                <span class="muted-sm"><strong>${escaparHtml(v.empresa || "Empresa")}</strong></span>
                 ${jaCandidatou
                   ? '<span class="pill-outline">✓ já me candidatei</span>'
                   : perfilTalento
                     ? `<span class="pill-green-soft">${idx === 0 ? "★ Mais combina · " : ""}${fmtPct(pct)}% de aderência</span>`
                     : '<span class="pill-green-soft">Vaga disponível</span>'}
               </div>
-              <h3 style="margin:10px 0 4px;font-size:18px">${v.titulo}</h3>
-              <p class="muted-sm" style="margin:0 0 10px">${v.municipio}, ${v.estado || "RS"} · ${v.modalidade} · ${v.status}</p>
-              <p class="muted-sm">${det.descricao}</p>
+              <h3 style="margin:10px 0 4px;font-size:18px">${escaparHtml(v.titulo)}</h3>
+              <p class="muted-sm" style="margin:0 0 10px">${escaparHtml(v.municipio)} · ${escaparHtml(v.modalidade)} · ${escaparHtml(v.status)}</p>
+              <p class="muted-sm">${escaparHtml(det.descricao)}</p>
               <div class="chip-row">
-                ${det.tags.map((t) => `<span class="chip-blue">${t}</span>`).join("")}
+                ${det.tags.map((t) => `<span class="chip-blue">${escaparHtml(t)}</span>`).join("")}
               </div>
               <div class="card-bottom-line">
                 <button class="btn-outline-sm" onclick="verVagaModal(${v.id})">Ver requisitos</button>
@@ -2238,23 +2242,46 @@ function renderVagas() {
     : `<div class="surface-card"><p class="muted">Nenhuma vaga encontrada com os filtros selecionados.</p></div>`;
 }
 
+function detalhesDaVaga(vaga) {
+  const demo = VAGA_DETALHE[vaga.id] || {};
+  const requisitos = Array.isArray(vaga.competenciasExigidas) && vaga.competenciasExigidas.length
+    ? vaga.competenciasExigidas.map((item) => [item.nome, Number(item.peso) || 0])
+    : Array.isArray(demo.requisitos) ? demo.requisitos : [];
+  return {
+    descricao: vaga.descricao || demo.descricao || "Descrição não informada pela empresa.",
+    requisitos,
+    tags: requisitos.length ? requisitos.map(([nome]) => nome) : (demo.tags || [])
+  };
+}
+
+function valorDetalheVaga(valor) {
+  return valor ? escaparHtml(valor) : "Não informado";
+}
+
 function verVagaModal(vagaId) {
   const v = DATA.vagas.find((x) => x.id === vagaId);
   if (!v) return;
-  const det = VAGA_DETALHE[v.id] || {
-    descricao: "Vaga com triagem às cegas baseada em competências validadas.",
-    requisitos: [["Eficiência Energética", 50], ["Análise de Dados", 50]]
-  };
+  const det = detalhesDaVaga(v);
 
   abrirModal(`
     <span class="pill-green-soft">VAGA #${v.id} · TRIAGEM ÀS CEGAS</span>
-    <h2 style="margin:10px 0 4px">${v.titulo}</h2>
-    <p class="muted">${v.empresa} · ${v.municipio}, ${v.estado || "RS"} · ${v.modalidade}</p>
-    <p style="margin:14px 0">${det.descricao}</p>
+    <h2 style="margin:10px 0 4px">${escaparHtml(v.titulo)}</h2>
+    <p class="muted">${valorDetalheVaga(v.empresa)} · ${escaparHtml(v.municipio)} · ${escaparHtml(v.modalidade)}</p>
+    <p style="margin:14px 0">${escaparHtml(det.descricao)}</p>
     <h4>Competências exigidas</h4>
-    ${det.requisitos
-      .map(([nome, peso]) => `<div class="bar-row"><span>${nome}</span><div class="progress-track"><div class="progress-fill" style="width:${peso}%"></div></div><strong>peso ${peso}</strong></div>`)
-      .join("")}
+    ${det.requisitos.length
+      ? det.requisitos.map(([nome, peso]) => {
+          const pesoSeguro = Math.max(0, Math.min(100, Number(peso) || 0));
+          return `<div class="bar-row"><span>${escaparHtml(nome)}</span><div class="progress-track"><div class="progress-fill" style="width:${pesoSeguro}%"></div></div><strong>peso ${pesoSeguro}</strong></div>`;
+        }).join("")
+      : '<p class="muted-sm">Nenhuma competência exigida foi informada.</p>'}
+    <div class="surface-card" style="margin-top:14px">
+      <p><strong>Faixa salarial:</strong> ${valorDetalheVaga(v.faixaSalarial)}</p>
+      <p><strong>Contrato:</strong> ${valorDetalheVaga(v.tipoContrato)}</p>
+      <p><strong>Jornada:</strong> ${valorDetalheVaga(v.jornada)}</p>
+      <p><strong>Benefícios:</strong> ${valorDetalheVaga(v.beneficios)}</p>
+      <p><strong>Prazo de candidatura:</strong> ${valorDetalheVaga(v.prazoCandidatura)}</p>
+    </div>
     <p class="muted-sm" style="margin-top:10px">Skill Match: média das proficiências validadas do talento.</p>
     <div style="display:flex;gap:10px;margin-top:18px">
       ${(MINHAS_CANDIDATURAS || []).some((c) => c.vagaId === v.id)
@@ -2262,6 +2289,29 @@ function verVagaModal(vagaId) {
         : sessaoAtual && sessaoAtual.role === "talento"
           ? `<button class="btn-primary-sm" onclick="fecharModal(); candidatarVaga(${v.id})">Candidatar-me agora</button>`
           : `<button class="btn-primary-sm" onclick="fecharModal(); ${sessaoAtual ? "abrirModalLogin('talento')" : "abrirModalCadastro()"}">${sessaoAtual ? "Entrar como talento" : "Criar conta para candidatar"}</button>`}
+    </div>
+  `);
+}
+
+function verDetalhesVagaAdmin(vagaId) {
+  const vaga = DATA.vagas.find((item) => Number(item.id) === Number(vagaId));
+  if (!vaga) return;
+  const det = detalhesDaVaga(vaga);
+  abrirModal(`
+    <span class="pill-green-soft">VAGA #${Number(vaga.id)}</span>
+    <h2 style="margin:10px 0 4px">${escaparHtml(vaga.titulo)}</h2>
+    <p class="muted">${valorDetalheVaga(vaga.empresa)} · ${escaparHtml(vaga.municipio)} · ${escaparHtml(vaga.modalidade)} · ${escaparHtml(vaga.status)}</p>
+    <p style="margin:14px 0">${escaparHtml(det.descricao)}</p>
+    <h4>Competências exigidas</h4>
+    ${det.requisitos.length
+      ? det.requisitos.map(([nome, peso]) => `<p>${escaparHtml(nome)} · peso ${Math.max(0, Math.min(100, Number(peso) || 0))}</p>`).join("")
+      : '<p class="muted-sm">Nenhuma competência exigida foi informada.</p>'}
+    <div class="surface-card" style="margin-top:14px">
+      <p><strong>Faixa salarial:</strong> ${valorDetalheVaga(vaga.faixaSalarial)}</p>
+      <p><strong>Contrato:</strong> ${valorDetalheVaga(vaga.tipoContrato)}</p>
+      <p><strong>Jornada:</strong> ${valorDetalheVaga(vaga.jornada)}</p>
+      <p><strong>Benefícios:</strong> ${valorDetalheVaga(vaga.beneficios)}</p>
+      <p><strong>Prazo de candidatura:</strong> ${valorDetalheVaga(vaga.prazoCandidatura)}</p>
     </div>
   `);
 }
@@ -2729,14 +2779,44 @@ function renderKanban() {
     .join("");
 }
 
+function adicionarCompetenciaVaga() {
+  const container = document.getElementById("nv-competencias");
+  if (!container) return;
+  const linha = document.createElement("div");
+  linha.className = "nova-competencia-row";
+  linha.style.cssText = "display:flex;gap:8px;margin-bottom:8px;align-items:center";
+  linha.innerHTML = `
+    <input class="nv-competencia-nome" maxlength="100" aria-label="Nome da competência" placeholder="Ex.: Análise de dados" />
+    <input class="nv-competencia-peso" type="number" min="1" max="100" value="50" aria-label="Peso da competência" style="max-width:100px" />
+    <button type="button" class="btn-outline-sm" onclick="this.parentElement.remove()">Remover</button>
+  `;
+  container.appendChild(linha);
+}
+
 async function publicarVaga() {
   const titulo = document.getElementById("nv-titulo")?.value.trim();
-  const empresa = document.getElementById("nv-empresa")?.value.trim() || "Nexo Tecnologia & Sustentabilidade";
-  const cidade = document.getElementById("nv-cidade")?.value.trim() || "Porto Alegre";
+  const empresa = sessaoAtual?.empresa || sessaoAtual?.nomeEmpresa || "Empresa";
+  const cidade = document.getElementById("nv-cidade")?.value.trim();
   const modalidade = document.getElementById("nv-modal")?.value || "híbrido";
+  const descricao = document.getElementById("nv-descricao")?.value.trim();
+  const competenciasExigidas = Array.from(document.querySelectorAll("#nv-competencias .nova-competencia-row"))
+    .map((linha) => ({
+      nome: linha.querySelector(".nv-competencia-nome")?.value.trim() || "",
+      peso: Number(linha.querySelector(".nv-competencia-peso")?.value)
+    }))
+    .filter((competencia) => competencia.nome);
+  const faixaSalarial = document.getElementById("nv-salario")?.value.trim() || null;
+  const tipoContrato = document.getElementById("nv-contrato")?.value.trim() || null;
+  const jornada = document.getElementById("nv-jornada")?.value.trim() || null;
+  const beneficios = document.getElementById("nv-beneficios")?.value.trim() || null;
+  const prazoCandidatura = document.getElementById("nv-prazo")?.value || null;
 
-  if (!titulo) {
-    mostrarToast("Informe o título da vaga antes de publicar.");
+  if (!titulo || !cidade || !descricao || !competenciasExigidas.length) {
+    mostrarToast("Informe título, cidade, descrição e ao menos uma competência exigida.");
+    return;
+  }
+  if (competenciasExigidas.some((competencia) => !Number.isInteger(competencia.peso) || competencia.peso < 1 || competencia.peso > 100)) {
+    mostrarToast("Informe um peso entre 1 e 100 para cada competência.");
     return;
   }
 
@@ -2744,7 +2824,10 @@ async function publicarVaga() {
     try {
       const resp = await apiFetch("/api/vagas", {
         method: "POST",
-        body: JSON.stringify({ titulo, municipio: cidade, modalidade })
+        body: JSON.stringify({
+          titulo, municipio: cidade, modalidade, descricao, competenciasExigidas,
+          faixaSalarial, tipoContrato, jornada, beneficios, prazoCandidatura
+        })
       });
       const dados = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(dados.erro || dados.message || "Não foi possível publicar a vaga.");
@@ -2764,7 +2847,10 @@ async function publicarVaga() {
   }
 
   const novoId = Math.max(...DATA.vagas.map((v) => v.id)) + 1;
-  DATA.vagas.push({ id: novoId, titulo, empresa, municipio: cidade, modalidade, status: "ativa" });
+  DATA.vagas.push({
+    id: novoId, titulo, empresa, municipio: cidade, modalidade, status: "ativa",
+    descricao, competenciasExigidas, faixaSalarial, tipoContrato, jornada, beneficios, prazoCandidatura
+  });
 
   renderVagas();
   popularSeletorTalentosPorEstado(estadoSelecionadoTalento);
@@ -2867,6 +2953,8 @@ async function carregarVagasAdmin() {
         <div class="card-top-row"><strong>${escaparHtml(vaga.empresa || "Empresa")}</strong><span class="pill-green-soft">${escaparHtml(vaga.status || "ativa")}</span></div>
         <h3>${escaparHtml(vaga.titulo)}</h3>
         <p class="muted-sm">${escaparHtml(vaga.municipio)} · ${escaparHtml(vaga.modalidade || "—")}</p>
+        <p class="muted-sm">${escaparHtml(vaga.descricao || "Descrição não informada pela empresa.")}</p>
+        <button class="btn-outline-sm" onclick="verDetalhesVagaAdmin(${Number(vaga.id)})">Ver detalhes da vaga</button>
       </article>`).join("")}</div>` : '<p class="muted-sm">Nenhuma vaga publicada.</p>';
   } catch (error) {
     alvo.innerHTML = `<p class="muted-sm">${escaparHtml(error.message)}</p>`;
@@ -4070,12 +4158,23 @@ async function abrirDetalhesCandidato(vagaId, talentoId) {
     const trilhasConcluidas = listar(dados.trilhasConcluidas,
       (t) => `<li>${escaparHtml(t.titulo)} · concluída</li>`,
       "Nenhuma trilha concluída registrada.");
+    const podeRevisarEntregas = sessaoAtual && ["recrutador", "admin"].includes(sessaoAtual.role);
     const desafios = listar(dados.desafios,
-      (d) => `<li><strong>${escaparHtml(d.titulo)}</strong> · ${escaparHtml(d.status || "PENDENTE")}
-        <br>Entrega: ${linkEntregaHtml(d.url)}
-        ${d.notaIA != null ? `<br>Nota da pré-validação: ${escaparHtml(d.notaIA)}/100` : "<br>Nota da pré-validação: não registrada"}
-        <br>Feedback: ${escaparHtml(d.feedbackIA || "Ainda não registrado")}
-        ${d.resumo ? `<br>Resumo: ${escaparHtml(d.resumo)}` : ""}</li>`,
+      (d) => {
+        const pendente = String(d.status || "").toUpperCase() === "PENDENTE";
+        const idSubmissao = Number(d.id);
+        const acoes = podeRevisarEntregas && pendente && Number.isInteger(idSubmissao) && idSubmissao > 0
+          ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn-primary-sm" onclick="aprovarEntregaReal(${idSubmissao}, ${Number(vagaId)}, ${Number(talentoId)})">Aprovar e creditar XP</button>
+              <button class="btn-outline-sm" onclick="reprovarEntregaReal(${idSubmissao}, ${Number(vagaId)}, ${Number(talentoId)})">Reprovar entrega</button>
+            </div>`
+          : "";
+        return `<li><strong>${escaparHtml(d.titulo)}</strong> · ${escaparHtml(d.status || "PENDENTE")}
+          <br>Entrega: ${linkEntregaHtml(d.url)}
+          ${d.notaIA != null ? `<br>Nota da pré-validação: ${escaparHtml(d.notaIA)}/100` : "<br>Nota da pré-validação: não registrada"}
+          <br>Feedback: ${escaparHtml(d.feedbackIA || "Ainda não registrado")}
+          ${d.resumo ? `<br>Resumo: ${escaparHtml(d.resumo)}` : ""}${acoes}</li>`;
+      },
       "Nenhum desafio entregue registrado.");
     const ia = dados.ia || {};
     abrirModal(`
@@ -4136,7 +4235,7 @@ async function carregarFilaEntregas() {
   }
 }
 
-async function aprovarEntregaReal(submissaoId) {
+async function aprovarEntregaReal(submissaoId, vagaId, talentoId) {
   try {
     const resp = await apiFetch(`/api/validacao/submissoes/${submissaoId}/aprovar`, { method: "POST" });
     const d = await resp.json().catch(() => ({}));
@@ -4148,12 +4247,13 @@ async function aprovarEntregaReal(submissaoId) {
     await carregarFilaEntregas();
     await carregarRankingDaApi();
     renderTudo();
+    if (vagaId && talentoId) await abrirDetalhesCandidato(vagaId, talentoId);
   } catch (_) {
     mostrarToast("Não foi possível aprovar agora. Tente de novo.");
   }
 }
 
-async function reprovarEntregaReal(submissaoId) {
+async function reprovarEntregaReal(submissaoId, vagaId, talentoId) {
   if (!window.confirm("Reprovar esta entrega? O XP não será concedido e o talento poderá enviar outra.")) return;
   try {
     const resp = await apiFetch(`/api/validacao/submissoes/${submissaoId}/reprovar`, { method: "POST" });
@@ -4166,6 +4266,7 @@ async function reprovarEntregaReal(submissaoId) {
     await carregarFilaEntregas();
     await carregarRankingDaApi();
     renderTudo();
+    if (vagaId && talentoId) await abrirDetalhesCandidato(vagaId, talentoId);
   } catch (error) {
     mostrarToast(error.message || "Não foi possível reprovar a entrega.");
   }

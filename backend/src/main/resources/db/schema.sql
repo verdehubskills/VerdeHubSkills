@@ -49,8 +49,21 @@ CREATE TABLE IF NOT EXISTS vagas (
     municipio VARCHAR(100) NOT NULL,
     modalidade VARCHAR(50) NOT NULL,
     status VARCHAR(30) DEFAULT 'ATIVA',
+    descricao TEXT,
+    faixa_salarial VARCHAR(100),
+    tipo_contrato VARCHAR(100),
+    jornada VARCHAR(100),
+    beneficios TEXT,
+    prazo_candidatura DATE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE vagas ADD COLUMN IF NOT EXISTS descricao TEXT;
+ALTER TABLE vagas ADD COLUMN IF NOT EXISTS faixa_salarial VARCHAR(100);
+ALTER TABLE vagas ADD COLUMN IF NOT EXISTS tipo_contrato VARCHAR(100);
+ALTER TABLE vagas ADD COLUMN IF NOT EXISTS jornada VARCHAR(100);
+ALTER TABLE vagas ADD COLUMN IF NOT EXISTS beneficios TEXT;
+ALTER TABLE vagas ADD COLUMN IF NOT EXISTS prazo_candidatura DATE;
 
 CREATE TABLE IF NOT EXISTS vagas_competencias (
     id SERIAL PRIMARY KEY,

@@ -445,18 +445,36 @@ public class PlataformaService {
         return m;
     }
 
+    @Transactional(readOnly = true)
     public List<VagaDTO> listarVagas() {
         return vagaRepository.findAll().stream()
                 .filter(v -> v.getStatus() == null || "ATIVA".equalsIgnoreCase(v.getStatus()))
-                .map(v -> new VagaDTO(
-                        v.getId(),
-                        v.getTituloCargo(),
-                        v.getRecrutador() != null ? v.getRecrutador().getNomeEmpresa() : null,
-                        v.getMunicipio(),
-                        v.getModalidade(),
-                        v.getStatus(),
-                        v.getRecrutador() != null ? v.getRecrutador().getId() : null
-                )).toList();
+                .map(this::vagaDTO)
+                .toList();
+    }
+
+    private VagaDTO vagaDTO(Vaga vaga) {
+        List<CompetenciaVagaDTO> competencias = vagaCompetenciaRepository.findByVagaId(vaga.getId())
+                .stream()
+                .map(c -> new CompetenciaVagaDTO(c.getNomeCompetencia(), c.getPesoExigido()))
+                .toList();
+        Recrutador recrutador = vaga.getRecrutador();
+        return new VagaDTO(
+                vaga.getId(),
+                vaga.getTituloCargo(),
+                recrutador != null ? recrutador.getNomeEmpresa() : null,
+                vaga.getMunicipio(),
+                vaga.getModalidade(),
+                vaga.getStatus(),
+                recrutador != null ? recrutador.getId() : null,
+                vaga.getDescricao(),
+                competencias,
+                vaga.getFaixaSalarial(),
+                vaga.getTipoContrato(),
+                vaga.getJornada(),
+                vaga.getBeneficios(),
+                vaga.getPrazoCandidatura()
+        );
     }
 
     @Transactional
@@ -478,9 +496,30 @@ public class PlataformaService {
         vaga.setMunicipio(request.municipio().trim());
         vaga.setModalidade(modalidade);
         vaga.setStatus("ATIVA");
+        vaga.setDescricao(request.descricao().trim());
+        vaga.setFaixaSalarial(valorOpcional(request.faixaSalarial()));
+        vaga.setTipoContrato(valorOpcional(request.tipoContrato()));
+        vaga.setJornada(valorOpcional(request.jornada()));
+        vaga.setBeneficios(valorOpcional(request.beneficios()));
+        vaga.setPrazoCandidatura(request.prazoCandidatura());
         vaga = vagaRepository.save(vaga);
-        return new VagaDTO(vaga.getId(), vaga.getTituloCargo(), recrutador.getNomeEmpresa(),
-                vaga.getMunicipio(), vaga.getModalidade(), vaga.getStatus(), recrutador.getId());
+        Set<String> competenciasRegistradas = new HashSet<>();
+        for (CompetenciaVagaRequestDTO competencia : request.competenciasExigidas()) {
+            String nome = competencia.nome().trim();
+            if (!competenciasRegistradas.add(nome.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Não repita competências exigidas na mesma vaga.");
+            }
+            VagaCompetencia requisito = new VagaCompetencia();
+            requisito.setVaga(vaga);
+            requisito.setNomeCompetencia(nome);
+            requisito.setPesoExigido(competencia.peso());
+            vagaCompetenciaRepository.save(requisito);
+        }
+        return vagaDTO(vaga);
+    }
+
+    private String valorOpcional(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
     }
 
     public List<RankingItemDTO> listarRanking(Integer vagaId) {
