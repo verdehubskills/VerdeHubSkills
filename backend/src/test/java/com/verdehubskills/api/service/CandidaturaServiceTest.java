@@ -5,14 +5,11 @@ import com.verdehubskills.api.model.Talento;
 import com.verdehubskills.api.model.Vaga;
 import com.verdehubskills.api.repository.CandidaturaRepository;
 import com.verdehubskills.api.repository.DesafioRepository;
-import com.verdehubskills.api.repository.RecrutadorRepository;
-import com.verdehubskills.api.repository.SolicitacaoEntrevistaRepository;
 import com.verdehubskills.api.repository.SubmissaoDesafioRepository;
 import com.verdehubskills.api.repository.TalentoCompetenciaRepository;
 import com.verdehubskills.api.repository.TalentoRepository;
 import com.verdehubskills.api.repository.TalentoTrilhaRepository;
 import com.verdehubskills.api.repository.TrilhaRepository;
-import com.verdehubskills.api.repository.UsuarioRepository;
 import com.verdehubskills.api.repository.VagaCompetenciaRepository;
 import com.verdehubskills.api.repository.VagaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,11 +39,6 @@ class CandidaturaServiceTest {
     @Mock private SubmissaoDesafioRepository submissaoDesafioRepository;
     @Mock private DesafioRepository desafioRepository;
     @Mock private VagaCompetenciaRepository vagaCompetenciaRepository;
-    @Mock private RecrutadorRepository recrutadorRepository;
-    @Mock private SolicitacaoEntrevistaRepository solicitacaoEntrevistaRepository;
-    @Mock private ConsentimentoService consentimentoService;
-    @Mock private UsuarioRepository usuarioRepository;
-    @Mock private ValidacaoIaService validacaoIaService;
 
     private CandidaturaService service;
 
@@ -54,9 +46,7 @@ class CandidaturaServiceTest {
     void setUp() {
         service = new CandidaturaService(candidaturaRepository, vagaRepository, talentoRepository,
                 talentoCompetenciaRepository, talentoTrilhaRepository, trilhaRepository,
-                submissaoDesafioRepository, desafioRepository, vagaCompetenciaRepository,
-                recrutadorRepository, solicitacaoEntrevistaRepository, consentimentoService,
-                usuarioRepository, validacaoIaService);
+                submissaoDesafioRepository, desafioRepository, vagaCompetenciaRepository);
     }
 
     @Test
