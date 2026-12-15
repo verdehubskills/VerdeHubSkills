@@ -111,6 +111,15 @@ Requer token `TALENTO`; o servidor usa o talento do token e aceita `vagaId` no c
 Uma nova candidatura responde `201`; repetir a candidatura do mesmo talento para a
 mesma vaga responde `409`.
 
+### 7.2. Triagem e entrevista da candidatura
+`GET /api/candidaturas/vaga?vaga={id}` requer `RECRUTADOR` ou `ADMIN`; o recrutador só
+consulta vagas próprias. Retorna dados anônimos antes da entrevista. `nomeDesbloqueado`
+só é incluído depois que a entrevista é solicitada; o e-mail também só é retornado
+após essa solicitação.
+
+`POST /api/candidaturas/entrevista` também exige `RECRUTADOR` ou `ADMIN`, recebe
+`vagaId` e `talentoId` e retorna nome e e-mail após registrar a solicitação.
+
 ### 8. `GET /api/candidaturas/detalhes?vagaId={id}&talentoId={id}`
 Requer papel `RECRUTADOR` ou `ADMIN`; o recrutador só consulta candidatura de vaga própria. Resposta inclui competências validadas e faltantes para a vaga, trilhas iniciadas/concluídas, XP, entregas e pré-validação de IA. Antes da entrevista não inclui nome, foto, gênero, e-mail, telefone, CEP ou endereço. Uma candidatura inexistente retorna `404`.
 

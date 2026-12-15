@@ -628,6 +628,18 @@ async function cadastrarTalentoNoServidor(nome, email, cpf, senha, municipio, ac
 }
 
 function abrirSessaoComResposta(dados) {
+  if (!modoDemonstracao) {
+    entrevistas = [];
+    submissoesHistorico = [];
+    CANDIDATURAS_RECEBIDAS = [];
+    FILA_ENTREGAS = [];
+    for (const chave of Object.keys(CONTATOS_REAIS)) delete CONTATOS_REAIS[chave];
+    try {
+      localStorage.removeItem("vhs-entrevistas");
+      localStorage.removeItem("vhs-submissoes");
+    } catch (_) {}
+  }
+  for (const chave of Object.keys(PERFIL_PROPRIO)) delete PERFIL_PROPRIO[chave];
   MINHAS_CANDIDATURAS = [];
   sessaoAtual = {
     estado: dados.estado || "RS",
@@ -756,7 +768,7 @@ async function carregarPerfilDoTalentoLogado() {
       codigo: p.codigo || PERFIL_PROPRIO.codigo,
       nome: p.nome || PERFIL_PROPRIO.nome,
       municipio: p.municipio || PERFIL_PROPRIO.municipio,
-      xp: typeof p.xp === "number" ? p.xp : 0,
+      xp: typeof (p.xp ?? p.nivelXp) === "number" ? (p.xp ?? p.nivelXp) : 0,
       nivel: p.nivel || 1,
       trilhasConcluidas: Array.isArray(p.trilhasIds) ? p.trilhasIds : (p.trilhasConcluidas || []),
       desafiosEntregues: typeof p.desafiosEntregues === "number" ? p.desafiosEntregues : 0,
@@ -1089,7 +1101,15 @@ function fazerLogout() {
   }
   sessaoAtual = null;
   entrevistas = [];
+  submissoesHistorico = [];
+  CANDIDATURAS_RECEBIDAS = [];
+  FILA_ENTREGAS = [];
+  MINHAS_CANDIDATURAS = [];
+  for (const chave of Object.keys(CONTATOS_REAIS)) delete CONTATOS_REAIS[chave];
   try { localStorage.removeItem("vhs-entrevistas"); } catch (_) {}
+  if (!modoDemonstracao) {
+    try { localStorage.removeItem("vhs-submissoes"); } catch (_) {}
+  }
   try { sessionStorage.removeItem("vhs_perfil"); } catch (_) {}
   for (const k of Object.keys(PERFIL_PROPRIO)) delete PERFIL_PROPRIO[k];
   const caixaNovo = document.getElementById("boas-vindas-novo");
@@ -1099,6 +1119,7 @@ function fazerLogout() {
   } catch (_) {}
   aplicarEstadoSessaoNaUI();
   navegar("landing");
+  renderTudo();
   mostrarToast("Sessão encerrada com segurança.");
 }
 
@@ -1171,6 +1192,7 @@ let MINHAS_CANDIDATURAS = [];
 
 let entrevistas = JSON.parse(localStorage.getItem("vhs-entrevistas") || "[]");
 function salvarEstado() {
+  if (!modoDemonstracao) return;
   localStorage.setItem("vhs-entrevistas", JSON.stringify(entrevistas));
   localStorage.setItem("vhs-submissoes", JSON.stringify(submissoesHistorico));
 }
@@ -1196,21 +1218,37 @@ async function carregarMinhasEntregas() {
       const id = Number(e.desafioId ?? e.desafio_id ?? e.id);
       if (!id) return;
       const existe = submissoesHistorico.find((x) => Number(x.submissaoId) === Number(e.id))
-        || submissoesHistorico.find((x) => Number(x.desafioId) === id);
+        || submissoesHistorico.find((x) => Number(x.desafioId) === id
+          && x.codigo === sessaoAtual.codigo);
       const status = String(e.status || "PENDENTE").toUpperCase();
       const rotuloStatus = status === "APROVADO" ? "Aprovado"
         : status === "REPROVADO" ? "Reprovado" : "Pendente";
+      const desafio = DATA.desafios.find((x) => Number(x.id) === id);
+      const xpDaResposta = Number(e.xpGanho ?? e.xp ?? 0);
+      const xp = status === "APROVADO"
+        ? (xpDaResposta > 0 ? xpDaResposta : Number(desafio?.xpRecompensa || 0))
+        : 0;
       if (existe) {
-        existe.status = rotuloStatus;
+        Object.assign(existe, {
+          submissaoId: e.id,
+          titulo: e.desafio || desafio?.titulo || existe.titulo,
+          trilhaId: desafio?.trilhaId ?? existe.trilhaId,
+          status: rotuloStatus,
+          xp,
+          url: e.url || existe.url || "",
+          resumo: e.resumo || existe.resumo || ""
+        });
       } else {
-        const d = DATA.desafios.find((x) => Number(x.id) === id);
         submissoesHistorico.push({
-          desafioId: id, titulo: e.desafio || (d ? d.titulo : ""), trilhaId: d ? d.trilhaId : null,
-          status: rotuloStatus, xp: e.xpGanho || 0, url: e.url || "", resumo: e.resumo || "",
-          codigo: obterTalentoAtivo()?.codigo || ""
+          submissaoId: e.id, desafioId: id,
+          titulo: e.desafio || desafio?.titulo || "",
+          trilhaId: desafio?.trilhaId ?? null,
+          status: rotuloStatus, xp, url: e.url || "", resumo: e.resumo || "",
+          codigo: sessaoAtual.codigo || ""
         });
       }
     });
+    await carregarPerfilDoTalentoLogado();
     renderTrilhas();
   } catch (_) {}
 }
@@ -1254,6 +1292,10 @@ async function inicializar() {
     entrevistas = [];
     submissoesHistorico = [];
     MINHAS_CANDIDATURAS = [];
+    try {
+      localStorage.removeItem("vhs-entrevistas");
+      localStorage.removeItem("vhs-submissoes");
+    } catch (_) {}
   }
 
   if (modoDemonstracao) {
@@ -1278,6 +1320,7 @@ async function inicializar() {
     }
   }
 
+  atualizarFiltroTrilhas();
   const fonteEl = document.getElementById("fonte");
   if (fonteEl) {
     fonteEl.textContent = apiOnline
@@ -1295,30 +1338,50 @@ async function inicializar() {
 
 async function carregarCatalogoApi() {
   if (!apiOnline || (sessaoAtual && sessaoAtual.trocarSenha)) return;
-  try {
-    const [trilhasResponse, desafiosResponse, vagasResponse] = await Promise.all([
-      apiFetch("/api/trilhas"),
-      apiFetch("/api/desafios"),
-      apiFetch("/api/vagas")
-    ]);
-    if (!trilhasResponse.ok || !desafiosResponse.ok || !vagasResponse.ok) {
-      throw new Error("Não foi possível carregar trilhas, desafios e vagas da API.");
+  const recursos = [
+    ["trilhas", "/api/trilhas"],
+    ["desafios", "/api/desafios"],
+    ["vagas", "/api/vagas"]
+  ];
+  const resultados = await Promise.allSettled(recursos.map(async ([chave, caminho]) => {
+    const resposta = await apiFetch(caminho);
+    if (!resposta.ok) throw new Error(`${caminho}: HTTP ${resposta.status}`);
+    const dados = await resposta.json();
+    if (!Array.isArray(dados)) throw new Error(`${caminho}: resposta não é uma lista`);
+    return { chave, dados };
+  }));
+  const falhas = [];
+  resultados.forEach((resultado) => {
+    if (resultado.status === "rejected") {
+      falhas.push(resultado.reason);
+      return;
     }
-    const [trilhas, desafios, vagas] = await Promise.all([
-      trilhasResponse.json(),
-      desafiosResponse.json(),
-      vagasResponse.json()
-    ]);
-    DATA.trilhas = modoDemonstracao ? mesclarPorId(DATA.trilhas, trilhas) : trilhas;
-    DATA.desafios = modoDemonstracao ? mesclarPorId(DATA.desafios, desafios) : desafios;
-    DATA.vagas = modoDemonstracao ? mesclarPorId(DATA.vagas, vagas) : vagas;
-    atualizarSeletorVagasRanking();
-    renderTudo();
-    if (sessaoAtual && (sessaoAtual.role === "recrutador" || sessaoAtual.role === "admin")) {
-      carregarRankingDaApi();
-    }
-  } catch (error) {
-    mostrarToast(error.message || "Não foi possível carregar vagas e desafios.");
+    const { chave, dados } = resultado.value;
+    DATA[chave] = modoDemonstracao ? mesclarPorId(DATA[chave], dados) : dados;
+  });
+  atualizarFiltroTrilhas();
+  atualizarSeletorVagasRanking();
+  renderTudo();
+  if (sessaoAtual && (sessaoAtual.role === "recrutador" || sessaoAtual.role === "admin")) {
+    carregarRankingDaApi();
+  }
+  if (falhas.length) {
+    console.error("Falha ao carregar recursos da API:", falhas);
+    mostrarToast("Parte do catálogo não carregou. Tente atualizar a página.");
+  }
+}
+
+function atualizarFiltroTrilhas() {
+  const filtro = document.getElementById("filtro-trilha");
+  if (!filtro) return;
+  const trilhas = Array.isArray(DATA.trilhas) ? DATA.trilhas : [];
+  const selecionada = filtro.value;
+  filtro.innerHTML = `<option value="">Todas as trilhas (${trilhas.length})</option>`
+    + trilhas.map((trilha) =>
+      `<option value="${Number(trilha.id)}">${escaparHtml(trilha.titulo)}</option>`
+    ).join("");
+  if (trilhas.some((trilha) => String(trilha.id) === selecionada)) {
+    filtro.value = selecionada;
   }
 }
 
@@ -1498,24 +1561,42 @@ function obterTalentoAtivo() {
   return talentosDemonstracao().find((t) => t.codigo === talentoAtivoCodigo) || obterRankingOrdenado()[0];
 }
 
-function radarSVG(talento, holo = false) {
-  const map = {};
-  (talento.competencias || []).forEach((c) => {
-    map[c.nome] = c.proficiencia;
-  });
-
+function atualizarFunilRecrutador(ranqueados = obterRankingOrdenado().length) {
+  const candidaturas = (CANDIDATURAS_RECEBIDAS || []).flatMap((bloco) => bloco.lista || []);
+  const emTriagem = candidaturas.filter((c) => String(c.status || "").toUpperCase() === "EM_ANALISE").length;
+  const entrevistasSolicitadas = entrevistas.length;
+  const base = Math.max(ranqueados, emTriagem, entrevistasSolicitadas, 1);
   const valores = [
-    map["Análise de Dados"] || map["Automação"] || 0,
-    map["Eficiência Energética"] || map["Energia Solar"] || 0,
-    map["Organização"] || 0,
-    map["Resolução de Problemas"] || 0,
-    map["Comunicação"] || 0
+    ["funil-ranq", "funil-ranq-bar", ranqueados],
+    ["funil-triagem", "funil-triagem-bar", emTriagem],
+    ["funil-ent", "funil-ent-bar", entrevistasSolicitadas]
   ];
+  valores.forEach(([id, barraId, valor]) => {
+    const texto = document.getElementById(id);
+    const barra = document.getElementById(barraId);
+    if (texto) texto.textContent = String(valor);
+    if (barra) barra.style.width = `${Math.round((valor / base) * 100)}%`;
+  });
+  const total = document.getElementById("stat-entrevistas");
+  if (total) total.textContent = String(entrevistasSolicitadas);
+}
+
+function radarSVG(talento, holo = false) {
+  const competencias = new Map();
+  (talento.competencias || []).filter((c) => c.validada !== false && c.nome).forEach((c) => {
+    competencias.set(c.nome, c);
+  });
+  const dados = [...competencias.values()].slice(0, 5);
+  const labels = dados.length
+    ? dados.map((c) => c.nome)
+    : ["Análise de Dados / Automação", "Eficiência Energética / Solar", "Organização", "Resolução de Problemas", "Comunicação"];
+  const valores = dados.length ? dados.map((c) => Number(c.proficiencia) || 0) : [0, 0, 0, 0, 0];
+  while (labels.length < 5) labels.push("");
+  while (valores.length < 5) valores.push(0);
 
   const cx = 150;
   const cy = 122;
   const R = 82;
-  const labels = ["Análise de Dados / Automação", "Eficiência Energética / Solar", "Organização", "Resolução de Problemas", "Comunicação"];
   const uid = holo ? "holo" : "std";
 
   const ponto = (idx, raioPct) => {
@@ -1555,7 +1636,7 @@ function radarSVG(talento, holo = false) {
   const textos = labels
     .map((lbl, i) => {
       const [x, y] = ponto(i, 123);
-      return `<text x="${x}" y="${y}" fill="currentColor" opacity="0.78" font-size="11" font-weight="700" text-anchor="middle">${lbl}</text>`;
+      return `<text x="${x}" y="${y}" fill="currentColor" opacity="0.78" font-size="11" font-weight="700" text-anchor="middle">${escaparHtml(lbl)}</text>`;
     })
     .join("");
 
@@ -1588,6 +1669,7 @@ function renderTudo() {
 
   const funilRanq = document.getElementById("funil-ranq");
   if (funilRanq) funilRanq.textContent = String(baseVisivel.length);
+  atualizarFunilRecrutador(rank.length);
 
 
   const rl = document.getElementById("radar-landing");
@@ -1620,17 +1702,22 @@ function renderTudo() {
 
   const scoresEl = document.getElementById("scores-categorias");
   if (scoresEl) {
-    const m = calcularMatch(ativo);
-    if (!m) {
+    const categorias = new Map();
+    (ativo.competencias || []).filter((c) => c.validada !== false).forEach((c) => {
+      const nome = String(c.categoria || c.nome || "Competência");
+      const grupo = categorias.get(nome) || { soma: 0, quantidade: 0 };
+      grupo.soma += Number(c.proficiencia) || 0;
+      grupo.quantidade += 1;
+      categorias.set(nome, grupo);
+    });
+    if (!categorias.size) {
       scoresEl.innerHTML = '<div class="mini-score-card"><small>Sem competências validadas</small><strong>0 <small>/100</small></strong></div>';
     } else {
-    const eixos = [
-      ["Técnica", Math.min(99, Math.round(m - 4))],
-      ["Verde / ESG", Math.min(99, Math.round(m - 7))],
-      ["Sócio-emocional", Math.min(99, Math.round(m))]
-    ];
-    scoresEl.innerHTML = eixos
-      .map(([nome, nota]) => `<div class="mini-score-card"><small>${nome}</small><strong>${nota} <small>/100</small></strong></div>`)
+      scoresEl.innerHTML = [...categorias.entries()]
+      .map(([nome, grupo]) => {
+        const nota = Math.round(grupo.soma / grupo.quantidade);
+        return `<div class="mini-score-card"><small>${escaparHtml(nome)}</small><strong>${nota} <small>/100</small></strong></div>`;
+      })
       .join("");
     }
   }
@@ -1715,7 +1802,7 @@ function renderVagasTalento() {
 }
 
 function trilhaCardHTML(tr, estado, ativo) {
-  const desafio = (DATA.desafios || []).find((d) => d.trilhaId === tr.id);
+  const desafio = (DATA.desafios || []).find((d) => Number(d.trilhaId) === Number(tr.id));
   const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
   const combina = tr.competencia && compsAtivo.includes(tr.competencia);
   const selo = estado === "finalizada" ? '<span class="pill-green-soft">✓ Finalizada</span>'
@@ -1736,9 +1823,12 @@ function renderTrilhas() {
     ? obterTalentoAtivo()
     : { competencias: [], trilhasIds: [] };
   const compsAtivo = (ativo.competencias || []).map((c) => c.nome);
-  const feitas = ativo.trilhasIds || [];
+  const feitas = new Set((ativo.trilhasIds || ativo.trilhasConcluidas || []).map(Number));
   const entreguesPorTrilha = {};
-  const historico = sessaoAtual && sessaoAtual.role === "talento" ? submissoesHistorico : [];
+  const codigo = ativo.codigo || sessaoAtual?.codigo;
+  const historico = sessaoAtual && sessaoAtual.role === "talento"
+    ? submissoesHistorico.filter((x) => x.codigo === codigo)
+    : [];
   historico.forEach((x) => {
     const t = DATA.trilhas.find((tr) => tr.id === x.trilhaId);
     if (!t) return;
@@ -1748,7 +1838,7 @@ function renderTrilhas() {
   const andamento = [], finalizadas = [], disponiveis = [];
   (DATA.trilhas || []).forEach((tr) => {
     const entregas = entreguesPorTrilha[tr.id] || [];
-    if (feitas.includes(tr.id)) finalizadas.push(tr);
+    if (feitas.has(Number(tr.id))) finalizadas.push(tr);
     else if (entregas.length) andamento.push(tr);
     else disponiveis.push(tr);
   });
@@ -1772,9 +1862,50 @@ function renderTrilhas() {
   renderDesafios();
 }
 
+function atualizarProgressoArena() {
+  const card = document.getElementById("arena-progresso-card");
+  if (!card) return;
+  const talentoLogado = sessaoAtual && sessaoAtual.role === "talento";
+  card.classList.toggle("hidden", !talentoLogado);
+  if (!talentoLogado) return;
+
+  const desafioSelecionado = DATA.desafios.find((d) => Number(d.id) === Number(desafioSelecionadoId));
+  const filtro = document.getElementById("filtro-trilha")?.value || "";
+  const trilhaId = Number(filtro || desafioSelecionado?.trilhaId || 0);
+  const trilha = DATA.trilhas.find((t) => Number(t.id) === trilhaId);
+  const desafiosDaTrilha = DATA.desafios.filter((d) => Number(d.trilhaId) === trilhaId);
+  const codigo = PERFIL_PROPRIO.codigo || sessaoAtual.codigo;
+  const aprovadas = submissoesHistorico.filter((s) => {
+    const desafio = DATA.desafios.find((d) => Number(d.id) === Number(s.desafioId));
+    const idTrilha = Number(s.trilhaId ?? desafio?.trilhaId);
+    return s.codigo === codigo && idTrilha === trilhaId
+      && String(s.status || "").toUpperCase() === "APROVADO";
+  });
+  const desafiosAprovados = new Set(aprovadas.map((s) => Number(s.desafioId))).size;
+  const xp = aprovadas.reduce((total, s) => {
+    const desafio = DATA.desafios.find((d) => Number(d.id) === Number(s.desafioId));
+    return total + Number(s.xpGanho ?? s.xp ?? desafio?.xpRecompensa ?? 0);
+  }, 0);
+  const percentual = desafiosDaTrilha.length
+    ? Math.min(100, Math.round((desafiosAprovados / desafiosDaTrilha.length) * 100))
+    : 0;
+
+  const titulo = document.getElementById("arena-trilha-titulo");
+  const badge = document.getElementById("arena-xp-badge");
+  const texto = document.getElementById("arena-progresso-txt");
+  const barra = document.getElementById("arena-progresso-bar");
+  const pct = document.getElementById("arena-progresso-pct");
+  if (titulo) titulo.textContent = trilha?.titulo || "Trilha selecionada";
+  if (badge) badge.textContent = `${xp} XP conquistados`;
+  if (texto) texto.textContent = `${desafiosAprovados} de ${desafiosDaTrilha.length} desafios aprovados nesta trilha`;
+  if (barra) barra.style.width = `${percentual}%`;
+  if (pct) pct.textContent = `${percentual}%`;
+}
+
 function statusDesafio(d) {
   const minhas = sessaoAtual && sessaoAtual.role === "talento"
-    ? submissoesHistorico.filter((x) => Number(x.desafioId) === Number(d.id))
+    ? submissoesHistorico.filter((x) => x.codigo === (PERFIL_PROPRIO.codigo || sessaoAtual.codigo)
+      && Number(x.desafioId) === Number(d.id))
     : [];
   if (minhas.some((x) => (x.status || "").toUpperCase().includes("APROVADO"))) return "finalizado";
   if (minhas.length) return "analise";
@@ -1843,6 +1974,7 @@ function renderDesafios() {
   set("arena-count-disponiveis", g("disponivel").length);
   set("arena-count-analise", g("analise").length);
   set("arena-count-finalizados", g("finalizado").length);
+  atualizarProgressoArena();
 }
 
 function selecionarDesafio(id, abrirModal = true) {
@@ -2483,7 +2615,10 @@ async function decidirCandidato(codigo, vaga, aprovado, talentoId) {
 }
 
 function entrevistaLiberada(item) {
-  return !!item.agendamento || item.status === "Entrevista Confirmada" || item.status === "Concluída / Contratada";
+  return item.status === "Aguardando agendamento"
+    || !!item.agendamento
+    || item.status === "Entrevista Confirmada"
+    || item.status === "Concluída / Contratada";
 }
 
 function talentoDaEntrevista(item) {
@@ -2529,12 +2664,14 @@ function renderKanban() {
             ? itens
                 .map((item, idx) => {
                   const uid = `${item.codigo}-${idx}`.replace(/[^a-zA-Z0-9]/g, "");
+                  const talentoId = Number(item.talentoId || talentoDaEntrevista(item));
                   return `
               <div class="kanban-card">
                 <span class="kicker-green">${item.codigo}</span>
                 <h4 style="margin:4px 0">${nomeVisivelEntrevista(item)}</h4>
                 <p class="muted-sm" style="margin:0 0 8px">${item.vaga}</p>
                 <small class="muted">${item.observacao}</small>
+                ${item.vagaId && talentoId ? `<button class="btn-outline-sm" style="margin-top:8px" onclick="abrirDetalhesCandidato(${Number(item.vagaId)}, ${talentoId})">Ver dados da candidatura</button>` : ""}
                 ${
                   (() => {
                     if (!entrevistaLiberada(item)) return "";
@@ -3585,28 +3722,40 @@ function blocoCandidaturasHTML() {
   );
 }
 
-async function solicitarEntrevistaCandidatura(codigo, vagaId) {
+async function solicitarEntrevistaCandidatura(codigo, vagaId, talentoIdInformado) {
   const vaga = DATA.vagas.find((v) => Number(v.id) === Number(vagaId)) || {};
   const talento = DATA.talentos.find((x) => x.codigo === codigo) || { codigo };
-  let nomeReal = talento.nome || "";
+  const talentoId = Number(talentoIdInformado || talento.id) || 0;
+  let nomeReal = modoDemonstracao ? talento.nome || "" : "";
   if (apiOnline) {
     try {
-      const resp = await apiFetch("/api/recrutamento/solicitar-entrevista", {
+      if (!modoDemonstracao && !talentoId) {
+        throw new Error("Não foi possível identificar o talento desta candidatura.");
+      }
+      const resp = await apiFetch(modoDemonstracao
+        ? "/api/recrutamento/solicitar-entrevista"
+        : "/api/candidaturas/entrevista", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vagaId: Number(vagaId), talentoCodigo: codigo, talentoId: talento.id || 0 })
+        body: JSON.stringify(modoDemonstracao
+          ? { vagaId: Number(vagaId), talentoCodigo: codigo, talentoId }
+          : { vagaId: Number(vagaId), talentoId })
       });
-      if (resp.ok) {
-        const json = await resp.json().catch(() => ({}));
-        CONTATOS_REAIS[codigo] = { email: json.email || "", telefone: json.telefone || "" };
-        if (json.nomeCompleto) nomeReal = json.nomeCompleto;
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(json.erro || json.message || "Não foi possível solicitar a entrevista.");
       }
-    } catch (_) {}
+      CONTATOS_REAIS[codigo] = { email: json.email || "", telefone: "" };
+      if (json.nomeCompleto) nomeReal = json.nomeCompleto;
+    } catch (error) {
+      mostrarToast(error.message || "Não foi possível solicitar a entrevista.");
+      return;
+    }
   }
   const jaExiste = entrevistas.find((e) => e.codigo === codigo && Number(e.vagaId) === Number(vagaId));
   if (!jaExiste) {
     entrevistas.unshift({
-      codigo, vagaId: Number(vagaId), talentoId: Number(talento.id || 0) || 0,
+      codigo, vagaId: Number(vagaId), talentoId,
       nomeDesbloqueado: nomeReal || codigo,
       vaga: vaga.titulo || `Vaga ${vagaId}`,
       status: "Aguardando agendamento",
@@ -3621,6 +3770,7 @@ async function solicitarEntrevistaCandidatura(codigo, vagaId) {
   if (statEnt) statEnt.textContent = String(entrevistas.length);
   const funilEnt = document.getElementById("funil-ent");
   if (funilEnt) funilEnt.textContent = String(entrevistas.length);
+  atualizarFunilRecrutador();
   trocarAbaRecrutador("entrevistas");
   mostrarToast(`Entrevista de ${codigo} solicitada. Escolha o horário na coluna "Aguardando agendamento".`);
   const card = [...document.querySelectorAll("#kanban .kanban-card")]
@@ -3636,7 +3786,8 @@ let CANDIDATURAS_RECEBIDAS = [];
 let FILA_ENTREGAS = [];
 
 function sincronizarKanbanComCandidaturas(blocos) {
-  if (!Array.isArray(blocos) || !blocos.length) return;
+  if (!Array.isArray(blocos)) return;
+  if (!modoDemonstracao) entrevistas = [];
   for (const bloco of blocos) {
     const vaga = bloco.vaga || {};
     for (const c of bloco.lista || []) {
@@ -3647,33 +3798,37 @@ function sincronizarKanbanComCandidaturas(blocos) {
       const existe = entrevistas.find((e) =>
         e.codigo === c.codigo && Number(e.vagaId) === Number(vaga.id)
       );
-      if (!existe) {
-        entrevistas.push({
-          codigo: c.codigo,
-          talentoId: Number(c.talentoId || 0) || null,
-          vagaId: Number(vaga.id),
-          vaga: vaga.titulo || c.vaga || `Vaga ${vaga.id}`,
-          nomeDesbloqueado: "",
-          status: status === "ENTREVISTA_SOLICITADA"
-            ? "Aguardando agendamento"
-            : status === "ENTREVISTA_MARCADA"
-              ? "Entrevista Confirmada"
-              : "Concluída / Contratada",
-          agendamento: c.entrevista
-            ? new Date(c.entrevista).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
-            : "",
-          observacao: status === "ENTREVISTA_SOLICITADA"
-            ? "Entrevista solicitada a partir da candidatura."
-            : status === "ENTREVISTA_MARCADA"
-              ? "Entrevista confirmada a partir da candidatura."
-              : "Decisão registrada nesta candidatura.",
-          decisao: status === "APROVADA" ? "Aprovado" : status === "RECUSADA" ? "Não aprovado" : ""
-        });
+      const item = {
+        codigo: c.codigo,
+        talentoId: Number(c.talentoId || 0) || null,
+        vagaId: Number(vaga.id),
+        vaga: vaga.titulo || c.vaga || `Vaga ${vaga.id}`,
+        nomeDesbloqueado: c.nomeDesbloqueado || c.nomeCompleto || existe?.nomeDesbloqueado || "",
+        status: status === "ENTREVISTA_SOLICITADA"
+          ? "Aguardando agendamento"
+          : status === "ENTREVISTA_MARCADA"
+            ? "Entrevista Confirmada"
+            : "Concluída / Contratada",
+        agendamento: c.entrevista
+          ? new Date(c.entrevista).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+          : "",
+        observacao: status === "ENTREVISTA_SOLICITADA"
+          ? "Entrevista solicitada a partir da candidatura."
+          : status === "ENTREVISTA_MARCADA"
+            ? "Entrevista confirmada a partir da candidatura."
+            : "Decisão registrada nesta candidatura.",
+        decisao: status === "APROVADA" ? "Aprovado" : status === "RECUSADA" ? "Não aprovado" : ""
+      };
+      if (c.emailDesbloqueado) {
+        CONTATOS_REAIS[c.codigo] = { email: c.emailDesbloqueado, telefone: "" };
       }
+      if (existe) Object.assign(existe, item);
+      else entrevistas.push(item);
     }
   }
   salvarEstado();
   renderKanban();
+  atualizarFunilRecrutador();
 }
 
 function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
@@ -3715,7 +3870,7 @@ function linhaCandidatoHTML(c, vaga, mostrarAcoes = true) {
           ${c.status === "ENTREVISTA_SOLICITADA" || c.status === "ENTREVISTA_MARCADA"
             ? `<span class="muted-sm">${marcada ? "entrevista marcada" : "entrevista solicitada"}</span>
                <button class="btn-primary-sm" onclick="decidirCandidato('${escaparHtml(c.codigo)}', ${vaga.id}, true, ${c.talentoId || 0})">Aprovar</button>`
-            : `<button class="btn-primary-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Solicitar entrevista</button>`}
+          : `<button class="btn-primary-sm" onclick="solicitarEntrevistaCandidatura('${escaparHtml(c.codigo)}', ${vaga.id}, ${Number(talentoId) || 0})">Solicitar entrevista</button>`}
           <button class="btn-outline-sm" onclick="recusarCandidatura('${escaparHtml(c.codigo)}', ${vaga.id})">Recusar</button>` : ""}
       </div>
     </div>`;
@@ -3826,7 +3981,7 @@ async function carregarCandidaturasRecebidas() {
     if (!resp.ok) throw new Error("vagas");
     const vagas = await resp.json();
     const minhas = vagasPermitidasParaSessao(vagas);
-    const blocos = [];
+    const todosBlocos = [];
     for (const v of minhas) {
       let lista = [];
       const r = await apiFetch(`/api/candidaturas/vaga?vaga=${v.id}`);
@@ -3845,16 +4000,20 @@ async function carregarCandidaturasRecebidas() {
                            ia: x.ia })), v.id);
         }
       }
-      lista = lista.filter((c) => !["APROVADA", "RECUSADA"].includes(String(c.status || "").toUpperCase()));
       if (!lista.length) continue;
-      blocos.push({ vaga: v, lista });
+      todosBlocos.push({ vaga: v, lista });
     }
+    const blocos = todosBlocos.map(({ vaga, lista }) => ({
+      vaga,
+      lista: lista.filter((c) => !["APROVADA", "RECUSADA"].includes(String(c.status || "").toUpperCase()))
+    })).filter((bloco) => bloco.lista.length);
     CANDIDATURAS_RECEBIDAS = blocos;
+    sincronizarKanbanComCandidaturas(todosBlocos);
+    atualizarFunilRecrutador();
     if (!blocos.length) {
       alvo.innerHTML = '<p class="muted-sm">Nenhuma candidatura recebida ainda. Quando um talento se candidatar a uma vaga da sua empresa, ela aparece aqui.</p>';
       return;
     }
-    sincronizarKanbanComCandidaturas(blocos);
     alvo.innerHTML = blocos.map(({ vaga, lista }) => `
       <div class="drawer-box" style="padding:12px;margin-bottom:10px">
         <div class="card-top-row">

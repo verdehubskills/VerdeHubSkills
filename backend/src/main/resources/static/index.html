@@ -370,21 +370,7 @@
         </div>
         <div class="filter-inline">
           <select id="filtro-trilha" class="select-compact" onchange="renderDesafios()">
-            <option value="">Todas as trilhas (14)</option>
-            <option value="1">Tecnologia para um Futuro Sustentável</option>
-            <option value="2">Eficiência Energética & Solar</option>
-            <option value="3">Comunicação e Resolução de Problemas</option>
-            <option value="4">Energia Solar na Prática</option>
-            <option value="5">Dados e Automação Sustentável</option>
-            <option value="6">Indicadores ESG e Relatórios</option>
-            <option value="7">Smart Grids e Automação</option>
-            <option value="8">Economia Circular e Logística Reversa</option>
-            <option value="9">Gestão de Resíduos e Impacto Local</option>
-            <option value="10">Carreira Verde e Comunicação Profissional</option>
-            <option value="11">Energia Eólica e Renováveis</option>
-            <option value="12">Mobilidade Sustentável e Cidades Verdes</option>
-            <option value="13">Agricultura Urbana e Alimentos Sustentáveis</option>
-            <option value="14">Governança, Ética e Impacto Social</option>
+            <option value="">Todas as trilhas</option>
           </select>
           <select id="filtro-status" class="select-compact" onchange="renderDesafios()">
             <option value="">Todos os status</option>
@@ -396,20 +382,20 @@
 
       <div class="arena-split">
         <div>
-          <div class="surface-card trilha-banner">
+          <div class="surface-card trilha-banner hidden" id="arena-progresso-card">
             <div class="card-top-row">
               <div>
-                <span class="kicker-blue">TRILHA EM ANDAMENTO</span>
-                <h3>Tecnologia para um Futuro Sustentável</h3>
+                <span class="kicker-blue">PROGRESSO DA TRILHA</span>
+                <h3 id="arena-trilha-titulo">Trilha selecionada</h3>
               </div>
-              <span class="xp-green-text" id="arena-xp-badge">35 XP conquistados</span>
+              <span class="xp-green-text" id="arena-xp-badge">0 XP conquistados</span>
             </div>
             <div class="trilha-progress-row">
-              <span class="muted-sm" id="arena-progresso-txt">1 desafio aprovado nesta trilha</span>
+              <span class="muted-sm" id="arena-progresso-txt">0 desafios aprovados nesta trilha</span>
               <div class="progress-track" style="flex:1;max-width:260px">
-                <div class="progress-fill" id="arena-progresso-bar" style="width:33%"></div>
+                <div class="progress-fill" id="arena-progresso-bar" style="width:0%"></div>
               </div>
-              <strong id="arena-progresso-pct">33%</strong>
+              <strong id="arena-progresso-pct">0%</strong>
             </div>
           </div>
 
@@ -604,13 +590,13 @@
               <span class="pill-green-soft">Transparente</span>
             </div>
             <div class="funnel-bars">
-              <div class="funnel-row"><span>Ranqueados</span><div class="progress-track"><div class="progress-fill" style="width:100%"></div></div><strong id="funil-ranq">100</strong></div>
-              <div class="funnel-row"><span>Em triagem</span><div class="progress-track"><div class="progress-fill" style="width:32%"></div></div><strong>32</strong></div>
-              <div class="funnel-row"><span>Entrevista solicitada</span><div class="progress-track"><div class="progress-fill" style="width:12%"></div></div><strong id="funil-ent">0</strong></div>
+              <div class="funnel-row"><span>Ranqueados</span><div class="progress-track"><div class="progress-fill" id="funil-ranq-bar" style="width:0%"></div></div><strong id="funil-ranq">0</strong></div>
+              <div class="funnel-row"><span>Em triagem</span><div class="progress-track"><div class="progress-fill" id="funil-triagem-bar" style="width:0%"></div></div><strong id="funil-triagem">0</strong></div>
+              <div class="funnel-row"><span>Entrevista solicitada</span><div class="progress-track"><div class="progress-fill" id="funil-ent-bar" style="width:0%"></div></div><strong id="funil-ent">0</strong></div>
             </div>
           </div>
 
-          <div class="surface-card">
+          <div class="surface-card saas-demo-only">
             <div class="card-top-row">
               <div>
                 <h3>Prontidão por categoria</h3>

@@ -35,7 +35,7 @@ public class CandidaturaController {
         return ResponseEntity.ok(candidaturaService.minhas(quem));
     }
 
-    /** Triagem do recrutador: só as candidaturas da vaga dele, sem nome nem foto. */
+    /** A triagem da vaga é anônima até a solicitação de entrevista. */
     @PreAuthorize("hasAnyRole('RECRUTADOR','ADMIN')")
     @GetMapping("/vaga")
     public ResponseEntity<List<Map<String, Object>>> daVaga(@AuthenticationPrincipal UsuarioAutenticado quem,

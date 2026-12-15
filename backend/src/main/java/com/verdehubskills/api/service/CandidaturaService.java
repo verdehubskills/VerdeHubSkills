@@ -103,9 +103,13 @@ public class CandidaturaService {
         Candidatura c = exigirCandidatura(quem, vagaId, talentoId);
         c.setEntrevistaSolicitada(true);
         candidaturaRepository.save(c);
+        Talento talento = talentoRepository.findById(talentoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Talento nao encontrado."));
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("sucesso", true);
         m.put("candidaturaId", c.getId());
+        m.put("nomeCompleto", talento.getNomeCompleto());
+        m.put("email", talento.getEmail());
         m.put("mensagem", "Entrevista solicitada: o candidato já pode ser agendado.");
         return m;
     }
@@ -160,7 +164,7 @@ public class CandidaturaService {
         return c;
     }
 
-    /** Triagem: candidaturas de uma vaga, só código/cidade/XP — nunca nome ou foto. */
+    /** A triagem fica anônima até o recrutador solicitar uma entrevista. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> daVaga(Integer vagaId) {
         Vaga vaga = vagaRepository.findById(vagaId)
@@ -177,6 +181,10 @@ public class CandidaturaService {
             m.put("codigo", t != null ? t.getCodigoAnonimo() : "");
             m.put("municipio", t != null ? t.getMunicipio() : "");
             m.put("xp", t != null && t.getNivelXp() != null ? t.getNivelXp() : 0);
+            if (t != null && c.isEntrevistaSolicitada()) {
+                m.put("nomeDesbloqueado", t.getNomeCompleto());
+                m.put("emailDesbloqueado", t.getEmail());
+            }
             List<TalentoCompetencia> comps = t != null
                     ? talentoCompetenciaRepository.findByTalentoId(t.getId()) : List.of();
             double match = comps.stream().mapToInt(TalentoCompetencia::getProficiencia).average().orElse(0.0);
