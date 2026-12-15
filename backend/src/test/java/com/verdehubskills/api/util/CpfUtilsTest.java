@@ -31,10 +31,10 @@ class CpfUtilsTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             var valido = new CadastroTalentoRequestDTO(
-                    "Pessoa Teste", "pessoa@example.com", "529.982.247-25",
+                    "Pessoa Teste", "pessoa@example.com", "123456", "529.982.247-25",
                     "senha-segura", "Porto Alegre", true, false);
             var invalido = new CadastroTalentoRequestDTO(
-                    "Pessoa Teste", "pessoa@example.com", "111.111.111-11",
+                    "Pessoa Teste", "pessoa@example.com", "123456", "111.111.111-11",
                     "senha-segura", "Porto Alegre", true, false);
             assertTrue(validator.validate(valido).isEmpty());
             assertTrue(validator.validate(invalido).stream()
