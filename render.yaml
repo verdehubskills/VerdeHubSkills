@@ -2,11 +2,10 @@
 services:
   - type: web
     name: verdehubskills
-    runtime: java
+    runtime: docker
     plan: free
-    rootDir: backend
-    buildCommand: mvn -DskipTests package
-    startCommand: java -jar target/verdehubskills-api-0.0.1-SNAPSHOT.jar
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
     healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_VERSION
